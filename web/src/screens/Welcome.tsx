@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Loader2, Mic, MicOff, Square, Volume2 } from 'lucide-react';
-import { useT } from '../i18n';
-import { Button, Label, ProblemSheet, Waveform } from '../components/ui';
+import { translate, useT } from '../i18n';
+import { Button, Label, ProblemSheet, VoiceBar, Waveform } from '../components/ui';
+import { intentOf } from '../lib/intents';
+import { useListen } from '../lib/useListen';
 import { LANGUAGES, UI_LANGS, langInfo } from '../lib/languages';
 import { useRecorder } from '../lib/recorder';
 import { navigate } from '../lib/router';
-import { updateSettings, useAppState } from '../lib/store';
+import { getState, updateSettings, useAppState } from '../lib/store';
 import { transcribeBlob } from '../lib/transcribe';
-import { speak } from '../lib/tts';
+import { speak, stopSpeaking } from '../lib/tts';
 
 type Phase = 'idle' | 'listening' | 'detecting' | 'detected' | 'failed';
-const SAMPLE_SECS = 6;
 
 export function Welcome() {
   const { t, lang } = useT();
@@ -22,6 +23,10 @@ export function Welcome() {
   const [uiPick, setUiPick] = useState<string | null>(null);
   const [byVoice, setByVoice] = useState(false);
   const stopping = useRef(false);
+  const voice = useListen();
+  const convo = useRef(0); // bumps on any manual action, which ends the spoken conversation
+  const finishRef = useRef<() => void>(() => {});
+  finishRef.current = finishSample;
 
   async function finishSample() {
     if (stopping.current) return;
@@ -38,23 +43,47 @@ export function Welcome() {
       setByVoice(true);
       updateSettings({ speechLang: code, appLang: UI_LANGS.includes(code) ? code : 'en' });
       setPhase('detected');
+      converse(code);
     } catch {
       setPhase('failed');
       setPicking(true);
     }
   }
 
-  // Auto-finish the short language sample.
-  useEffect(() => {
-    if (phase === 'listening' && rec.elapsed >= SAMPLE_SECS) finishSample();
-  }, [rec.elapsed, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => { convo.current++; stopSpeaking(); }, []);
+
+  /** Spoken setup: "I heard Tamil. Continue in Tamil?" -> yes / English -> start recording. No taps needed. */
+  async function converse(code: string) {
+    const id = ++convo.current;
+    const alive = () => convo.current === id;
+    const talk = async (text: string, l: string) => { if (alive() && getState().settings.readAloud) await speak(text, l); return alive(); };
+    let ui = UI_LANGS.includes(code) ? code : 'en';
+    if (code !== 'en' && UI_LANGS.includes(code)) {
+      if (!(await talk(translate(ui, 'welcome.askContinue', { lang: langInfo(code).native }), ui))) return;
+      const heardReply = await voice.listen([code, 'en'], { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 });
+      if (heardReply === undefined || !alive()) return;
+      const intent = intentOf(heardReply?.text, ['english', 'no', 'yes', 'native']);
+      if (intent === 'english' || intent === 'no') ui = 'en';
+      setUiPick(ui);
+      updateSettings({ appLang: ui });
+    } else if (code !== 'en') {
+      if (!(await talk(translate('en', 'welcome.needsKey', { lang: langInfo(code).english }), 'en'))) return;
+    }
+    if (!(await talk(translate(ui, 'welcome.letsBegin'), ui))) return;
+    begin('/record?auto=1');
+  }
+
+  function stopConversation() { convo.current++; voice.cancel(); stopSpeaking(); }
 
   async function onMic() {
     if (phase === 'listening') return finishSample();
-    if (await rec.start()) setPhase('listening');
+    stopConversation();
+    // Stops by itself once you pause after saying a few words.
+    if (await rec.start({ silenceMs: 1500, noSpeechMs: 7000, maxMs: 8000, onAuto: () => finishRef.current() })) setPhase('listening');
   }
 
   function choose(code: string) {
+    stopConversation();
     setHeard(code);
     setByVoice(false);
     setUiPick(null);
@@ -64,6 +93,7 @@ export function Welcome() {
   }
 
   function begin(to: string) {
+    stopConversation();
     updateSettings({ onboarded: true });
     navigate(to);
   }
@@ -95,7 +125,7 @@ export function Welcome() {
             {phase === 'detecting' ? <Loader2 className="animate-spin" size={30} /> : phase === 'listening' ? <Square size={26} fill="currentColor" /> : <Mic size={32} />}
           </button>
           <span className="text-lg leading-snug font-semibold" aria-live="polite">
-            {phase === 'listening' ? t('welcome.listening') : phase === 'detecting' ? t('welcome.detecting') : t('welcome.tapSay')}
+            {phase === 'listening' ? t('welcome.listening') : phase === 'detecting' ? t('welcome.detecting') : t('welcome.tapOnce')}
           </span>
         </div>
         {phase === 'listening' && <Waveform levels={rec.levels.slice(-24)} height={40} />}
@@ -112,6 +142,9 @@ export function Welcome() {
           </div>
         )}
 
+        {phase === 'detected' && voice.phase !== 'idle' && (
+          <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('welcome.askContinue', { lang: native?.native ?? '' })} message={null} onMic={() => {}} onDone={voice.finish} />
+        )}
         {phase === 'detected' && (
           <div className="flex flex-col gap-2">
             <Label>{t('welcome.appLanguage')}</Label>
@@ -119,7 +152,7 @@ export function Welcome() {
               {appChoices.map((code) => {
                 const selected = uiPick ? uiPick === code : settings.appLang === code;
                 return (
-                  <button key={code} aria-pressed={selected} onClick={() => { setUiPick(code); updateSettings({ appLang: UI_LANGS.includes(code) ? code : 'en' }); }}
+                  <button key={code} aria-pressed={selected} onClick={() => { stopConversation(); setUiPick(code); updateSettings({ appLang: UI_LANGS.includes(code) ? code : 'en' }); }}
                     className={`min-h-13 rounded-2xl text-lg font-bold cursor-pointer ${selected ? 'border-[2.5px] border-primary bg-lav-soft' : 'border-[1.5px] border-line-strong bg-surface'}`}>
                     {langInfo(code).native}
                   </button>

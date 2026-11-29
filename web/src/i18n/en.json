@@ -25,7 +25,6 @@
   "nav.ask": "Ask",
   "nav.askLong": "Ask Your Past",
   "nav.settings": "Settings",
-
   "welcome.title": "Welcome to Voice Diary!",
   "welcome.body": "Preserve your special moments simply by speaking. Just talk the way you normally do. We will work out your language, and English words are understood automatically.",
   "welcome.quickSetup": "Quick setup · 5 seconds",
@@ -42,7 +41,6 @@
   "welcome.skipSetup": "Skip, I'll choose my language",
   "welcome.needsKey": "The {lang} interface isn't built in yet, so the app will use English. You can still speak in {lang}.",
   "welcome.detectFailed": "I couldn't work out the language. Please choose it below.",
-
   "home.morning": "Good morning",
   "home.afternoon": "Good afternoon",
   "home.evening": "Good evening",
@@ -65,7 +63,6 @@
   "prompt.5": "Who did you talk to today?",
   "prompt.6": "What made you proud this week?",
   "prompt.7": "Describe a festival you remember well.",
-
   "rec.tellMe": "Tell me about your day.",
   "rec.whatHappened": "What happened? I'm listening.",
   "rec.recording": "Recording",
@@ -89,7 +86,6 @@
   "rec.step": "Step {n} of 4",
   "rec.cancelConfirm": "Discard this recording?",
   "rec.cancelBody": "What you recorded will be deleted.",
-
   "confirm.title": "Did I understand that correctly?",
   "confirm.hint": "Tap any highlighted word to fix it.",
   "confirm.unsure": "I may have missed {n} words. Please check the highlighted ones. I won't guess names.",
@@ -102,7 +98,6 @@
   "confirm.typeTitle": "Type your memory",
   "confirm.typePlaceholder": "Write what happened, in any language…",
   "confirm.wisprTip": "Tip: you can dictate into this box with Wispr Flow.",
-
   "reflect.understood": "What I understood",
   "reflect.onDevice": "On-device",
   "reflect.titleLabel": "Title",
@@ -115,7 +110,6 @@
   "reflect.answerPlaceholder": "Type your answer…",
   "reflect.answerVoice": "Answer by voice",
   "reflect.done": "Thank you. Let's look at your memory.",
-
   "review.ready": "Your memory is ready.",
   "review.askSave": "Would you like me to save it?",
   "review.whatYouSaid": "What you said",
@@ -125,7 +119,6 @@
   "review.discardTitle": "Discard this memory?",
   "review.discardBody": "The recording and text will be deleted.",
   "review.saved": "Memory saved",
-
   "mem.title": "Memories",
   "mem.timeline": "Timeline",
   "mem.calendar": "Calendar",
@@ -143,7 +136,6 @@
   "mem.noneOnDay": "No memories on this day.",
   "mem.trend": "Feelings, last 30 days",
   "mem.reflectionNote": "This is a reflection aid, not a health assessment.",
-
   "detail.favourite": "Favourite",
   "detail.addMore": "Add more",
   "detail.addMorePrompt": "What would you add to this memory today?",
@@ -162,7 +154,6 @@
   "detail.original": "Original transcript",
   "detail.notFound": "This memory doesn't exist anymore.",
   "detail.later": "Added later",
-
   "ask.subtitle": "I only answer from memories you saved.",
   "ask.placeholder": "Ask about your memories",
   "ask.found": "I found {n} {what} {when}.",
@@ -184,7 +175,6 @@
   "range.thisMonth": "from this month",
   "range.lastMonth": "from last month",
   "range.thisYear": "from this year",
-
   "emo.happy": "Happy",
   "emo.proud": "Proud",
   "emo.calm": "Calm",
@@ -203,7 +193,6 @@
   "cat.festival": "Festival",
   "cat.spiritual": "Spiritual",
   "cat.daily": "Daily life",
-
   "set.title": "Settings",
   "set.name": "Your name",
   "set.speechLang": "I speak in",
@@ -236,7 +225,6 @@
   "set.usageAsked": "Questions asked",
   "set.usageHelpful": "Answers marked helpful",
   "set.storage": "Storage used",
-
   "p.silenceTitle": "Silence",
   "p.silence": "I couldn't hear anything clearly. Would you like to try again?",
   "p.noisyTitle": "Too noisy",
@@ -252,5 +240,31 @@
   "p.audioTitle": "Couldn't read the recording",
   "p.audio": "Something went wrong with this recording. Please record again or type instead.",
   "p.unfinishedTitle": "Unfinished memory",
-  "p.unfinished": "You have an unfinished memory from {time}. Continue or discard?"
+  "p.unfinished": "You have an unfinished memory from {time}. Continue or discard?",
+  "welcome.askContinue": "I heard {lang}. Shall we continue in {lang}? Say yes, or say English.",
+  "welcome.letsBegin": "Wonderful. Let's begin.",
+  "welcome.tapOnce": "Tap once and say hello. I'll do the rest.",
+  "voice.listening": "Listening… just speak",
+  "voice.thinking": "Understanding…",
+  "voice.speakNow": "Answer by voice",
+  "voice.done": "I'm done",
+  "voice.didntCatch": "Sorry, I didn't catch that. Tap the mic to answer again, or use the buttons.",
+  "confirm.readBack": "I heard:",
+  "confirm.voiceHint": "Say yes to continue, no to record again, or edit.",
+  "confirm.voiceShort": "Say “yes” · “no” · “edit”",
+  "reflect.voiceShort": "Just answer, or say “skip”",
+  "reflect.gemini": "Understood by Gemini",
+  "review.voiceHint": "Say yes to save it.",
+  "review.voiceShort": "Say “yes” to save",
+  "review.notSaved": "Okay, I haven't saved it. You can edit or discard it.",
+  "rec.autoStop": "I'll stop when you finish speaking.",
+  "set.handsFree": "Hands-free voice mode",
+  "set.handsFreeNote": "I read each step aloud and listen for your answer: yes, no, skip. Buttons still work.",
+  "set.understanding": "Memory understanding",
+  "set.understanding.gemini": "Google Gemini extracts feelings, place and people from your confirmed text.",
+  "set.understanding.local": "Gemini key not set. Using on-device rules.",
+  "set.privacy4": "When a Gemini key is set, the confirmed text (not the audio) is sent to Google Gemini to find feelings, place and people.",
+  "set.startOver": "Start over as a new user",
+  "set.startOverTitle": "Start over as a new user?",
+  "set.startOverBody": "There are no accounts: everything lives on this device. Starting over deletes all memories, recordings and settings here, then shows the welcome screen."
 }

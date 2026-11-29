@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 export type RecState = 'idle' | 'requesting' | 'recording' | 'paused';
 export type RecError = 'denied' | 'unsupported' | 'failed' | null;
 export type RecResult = { blob: Blob; durationSec: number; peak: number; avgRms: number };
+/** Hands-free: call onAuto once when the speaker goes quiet after talking, never talks, or hits maxMs. */
+export type AutoStop = { silenceMs?: number; noSpeechMs?: number; maxMs?: number; onAuto: (heardSpeech: boolean) => void };
 
 const BARS = 32;
 
@@ -19,6 +21,7 @@ export function useRecorder() {
     stream: null as MediaStream | null, rec: null as MediaRecorder | null, ctx: null as AudioContext | null,
     chunks: [] as Blob[], raf: 0, startedAt: 0, pausedMs: 0, pauseStart: 0,
     peak: 0, rmsSum: 0, rmsN: 0, lastBar: 0,
+    auto: null as AutoStop | null, heard: false, lastVoice: 0, floor: 0, floorN: 0, fired: false,
   });
 
   const cleanup = useCallback(() => {
@@ -31,7 +34,7 @@ export function useRecorder() {
 
   useEffect(() => cleanup, [cleanup]);
 
-  const start = useCallback(async () => {
+  const start = useCallback(async (auto?: AutoStop) => {
     if (!canRecord()) { setError('unsupported'); return false; }
     setError(null); setState('requesting');
     let stream: MediaStream;
@@ -43,7 +46,7 @@ export function useRecorder() {
       return false;
     }
     const x = r.current;
-    Object.assign(x, { stream, chunks: [], peak: 0, rmsSum: 0, rmsN: 0, pausedMs: 0, startedAt: performance.now() });
+    Object.assign(x, { stream, chunks: [], peak: 0, rmsSum: 0, rmsN: 0, pausedMs: 0, startedAt: performance.now(), auto: auto ?? null, heard: false, floor: 0, floorN: 0, fired: false });
     const ctx = new AudioContext();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
@@ -64,6 +67,18 @@ export function useRecorder() {
         for (const v of buf) { sum += v * v; pk = Math.max(pk, Math.abs(v)); }
         const rms = Math.sqrt(sum / buf.length);
         x.peak = Math.max(x.peak, pk); x.rmsSum += rms; x.rmsN++;
+        const elapsedMs = now - x.startedAt - x.pausedMs;
+        if (x.auto && !x.fired) {
+          // Noise floor from the first half second; speech is clearly louder than it.
+          if (elapsedMs < 500) { x.floor = (x.floor * x.floorN + rms) / ++x.floorN; }
+          else {
+            if (rms > Math.max(0.02, Math.min(x.floor, 0.03) * 3)) { x.heard = true; x.lastVoice = now; }
+            const a = x.auto;
+            const quietAfterSpeech = x.heard && a.silenceMs && now - x.lastVoice > a.silenceMs;
+            const neverSpoke = !x.heard && a.noSpeechMs && elapsedMs > a.noSpeechMs;
+            if (quietAfterSpeech || neverSpoke || (a.maxMs && elapsedMs > a.maxMs)) { x.fired = true; a.onAuto(x.heard); }
+          }
+        }
         if (now - x.lastBar > 90) {
           x.lastBar = now;
           setLevels((l) => [...l.slice(1), Math.min(1, rms * 6)]);

@@ -1,5 +1,5 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect, useState } from 'react';
-import { Mic } from 'lucide-react';
+import { Loader2, Mic } from 'lucide-react';
 import { useT } from '../i18n';
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'dark' | 'ghost'; size?: 'lg' | 'md' | 'sm' };
@@ -161,3 +161,35 @@ export const fmtDuration = (s?: number) => {
   const n = Math.round(s);
   return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
 };
+
+/** Shows what the hands-free conversation is doing: listening (with level bars), understanding, or waiting for a tap. */
+export function VoiceBar({ phase, levels, hint, message, onMic, onDone }: {
+  phase: 'idle' | 'listening' | 'thinking'; levels: number[]; hint: string; message: string | null; onMic: () => void; onDone: () => void;
+}) {
+  const { t } = useT();
+  return (
+    <div className="flex min-h-[68px] items-center gap-3 rounded-[20px] bg-lav-soft px-4 py-3" aria-live="polite">
+      {phase === 'listening' ? (
+        <>
+          <span className="relative flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary">
+            <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden /><Mic size={20} aria-hidden />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col">
+            <span className="font-semibold text-lav-ink">{t('voice.listening')}</span>
+            <span className="text-sm text-lav-ink">{hint}</span>
+          </span>
+          <span className="hidden sm:block"><Waveform levels={levels.slice(-12)} height={28} /></span>
+          <button onClick={onDone} className="h-11 shrink-0 rounded-full bg-surface px-4 text-[0.9375rem] font-semibold text-ink cursor-pointer">{t('voice.done')}</button>
+        </>
+      ) : phase === 'thinking' ? (
+        <><Loader2 className="animate-spin text-primary" aria-hidden /><span className="font-semibold text-lav-ink">{t('voice.thinking')}</span></>
+      ) : (
+        <>
+          <button onClick={onMic} aria-label={t('voice.speakNow')} title={t('voice.speakNow')}
+            className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary cursor-pointer"><Mic size={20} aria-hidden /></button>
+          <span className="text-[0.9375rem] text-lav-ink">{message ?? hint}</span>
+        </>
+      )}
+    </div>
+  );
+}

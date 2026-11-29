@@ -3,7 +3,7 @@ export type Engine = 'wispr' | 'local' | 'browser' | 'typed' | 'sample';
 export type FollowUp = { question: string; answer: string; audioId?: string };
 
 export type AIResult = {
-  mode: 'local';
+  mode: 'local' | 'gemini';
   title: string;
   summary: string;
   emotions: string[];
@@ -36,6 +36,7 @@ export type Settings = {
   textSize: 'md' | 'lg' | 'xl';
   theme: 'light' | 'dark';
   readAloud: boolean;
+  handsFree: boolean;
   userName: string;
   asked: number;
   helpfulYes: number;

@@ -2,16 +2,19 @@ import { useEffect, useRef, useState } from 'react';
 import { AudioLines, Check, ChevronLeft, Info, Keyboard, Loader2, Mic, MicOff, Pause, Pencil, Play, RotateCcw, SkipForward, Sparkles, Square, UserRound, VolumeX, WifiOff, X } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
-import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, ProblemSheet, RecordButton, Sheet, Waveform, fmtDuration, toast } from '../components/ui';
+import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, ProblemSheet, RecordButton, Sheet, VoiceBar, Waveform, fmtDuration, toast } from '../components/ui';
+import { understand } from '../lib/analyze';
+import { intentOf } from '../lib/intents';
+import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
 import { candidates } from '../lib/languages';
 import { startLiveSpeech } from '../lib/liveSpeech';
-import { CATEGORIES, EMOTIONS, analyze, followUps, memoryDateFrom, summarize } from '../lib/memoryAI';
+import { CATEGORIES, EMOTIONS, memoryDateFrom, summarize } from '../lib/memoryAI';
 import { useRecorder } from '../lib/recorder';
 import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
 import { TranscribeError, transcribeBlob } from '../lib/transcribe';
-import { speak, stopSpeaking } from '../lib/tts';
+import { speak, stopSpeaking, voiceLangFor } from '../lib/tts';
 import type { AIResult, Engine, FollowUp } from '../lib/types';
 import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
 
@@ -54,6 +57,13 @@ export function RecordFlow() {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const liveRef = useRef<{ stop: () => string } | null>(null);
   const started = useRef(false);
+  const voice = useListen();
+  const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
+  const lastAnswered = useRef(false);
+  const onStopRef = useRef<() => void>(() => {});
+  onStopRef.current = onStop;
+  const hf = settings.handsFree;
+  const listenLangs = candidates(settings.speechLang);
 
   // Entry: auto-start, typed entry, or resume an unfinished draft.
   useEffect(() => {
@@ -83,7 +93,9 @@ export function RecordFlow() {
 
   async function onStart() {
     setLive('');
-    if (await rec.start()) {
+    const handsFree = getState().settings.handsFree;
+    // Hands-free: stop by itself ~3 s after the person finishes speaking.
+    if (await rec.start(handsFree ? { silenceMs: 3000, noSpeechMs: 12000, onAuto: () => onStopRef.current() } : undefined)) {
       liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => setLive(`${f} ${i}`.trim()));
     }
   }
@@ -137,25 +149,82 @@ export function RecordFlow() {
     navigate('/home');
   }
 
-  function toReflect() {
-    const result = analyze(text, uiLang);
-    setAi(result);
-    const qs = followUps(result, uiLang);
-    setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText('');
+  async function toReflect() {
+    voice.cancel(); stopSpeaking();
+    setStep('processing'); setStage(2);
+    const { ai: result, questions: qs } = await understand(text, uiLang);
+    setAi(result); setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText(''); setFuAudioId(undefined);
+    lastAnswered.current = false;
     setStep('reflect');
-    if (settings.readAloud) speak(qs[0], uiLang);
   }
 
-  function nextQuestion(skip: boolean) {
+  function nextQuestion(skip: boolean, spoken?: { text: string; audioId?: string }) {
     const q = questions[fuIdx];
-    const answered = !skip && !!fuText.trim();
-    if (answered) setAnswers((a) => [...a, { question: q, answer: fuText.trim(), audioId: fuAudioId }]);
-    else if (fuAudioId) deleteAudio(fuAudioId).catch(() => {});
+    const ans = spoken ? spoken.text : fuText.trim();
+    const audioId = spoken ? spoken.audioId : fuAudioId;
+    const answered = !skip && !!ans;
+    if (answered) setAnswers((a) => [...a, { question: q, answer: ans, audioId }]);
+    else if (audioId) deleteAudio(audioId).catch(() => {});
     setFuText(''); setFuAudioId(undefined);
-    const n = fuIdx + 1;
-    setFuIdx(n);
-    if (settings.readAloud) speak(`${answered ? t('reflect.ack') + ' ' : ''}${n < questions.length ? questions[n] : t('reflect.done')}`, uiLang);
+    lastAnswered.current = answered;
+    setFuIdx(fuIdx + 1);
   }
+
+  // ---------- hands-free conversation ----------
+  async function askConfirm() {
+    setVoiceMsg(null);
+    const heard = await voice.listen(listenLangs);
+    if (heard === undefined) return; // cancelled
+    const intent = intentOf(heard?.text, ['yes', 'no', 'again', 'edit']);
+    if (intent === 'yes') toReflect();
+    else if (intent === 'no' || intent === 'again') recordAgain();
+    else if (intent === 'edit') setEditing(true);
+    else setVoiceMsg(t('voice.didntCatch'));
+  }
+
+  async function askFollowUp() {
+    setVoiceMsg(null);
+    const heard = await voice.listen(listenLangs, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 });
+    if (heard === undefined) return;
+    if (!heard || (heard.text.split(/\s+/).length <= 3 && intentOf(heard.text, ['skip', 'no']))) { nextQuestion(true); return; }
+    const id = newId();
+    await putAudio(id, heard.blob).catch(() => {});
+    nextQuestion(false, { text: heard.text, audioId: id });
+  }
+
+  async function askSave() {
+    setVoiceMsg(null);
+    const heard = await voice.listen(listenLangs);
+    if (heard === undefined) return;
+    const intent = intentOf(heard?.text, ['yes', 'no', 'edit']);
+    if (intent === 'yes') save();
+    else if (intent === 'edit') { setEditing(true); setStep('confirm'); }
+    else if (intent === 'no') { setVoiceMsg(t('review.notSaved')); if (settings.readAloud) speak(t('review.notSaved'), uiLang); }
+    else setVoiceMsg(t('voice.didntCatch'));
+  }
+
+  // Each step speaks first, then (hands-free) listens. Leaving the step cancels both.
+  useEffect(() => {
+    let live = true;
+    const say = async (s: string, l = uiLang) => { if (live && settings.readAloud) await speak(s, l); return live; };
+    (async () => {
+      if (step === 'confirm' && !editing && text.trim()) {
+        if (!(await say(t('confirm.readBack'))) || !(await say(text, voiceLangFor(text)))) return;
+        if (!(await say(`${t('confirm.title')} ${hf ? t('confirm.voiceHint') : ''}`))) return;
+        if (live && hf) askConfirm();
+      } else if (step === 'reflect' && ai) {
+        const q = questions[fuIdx];
+        if (!(await say(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`))) return;
+        if (!live || !hf) return;
+        if (fuIdx >= questions.length) setStep('review');
+        else askFollowUp();
+      } else if (step === 'review' && ai) {
+        if (!(await say(`${t('review.ready')} ${t('review.askSave')} ${hf ? t('review.voiceHint') : ''}`))) return;
+        if (live && hf) askSave();
+      }
+    })();
+    return () => { live = false; voice.cancel(); stopSpeaking(); };
+  }, [step, editing, fuIdx]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function onFollowUpMic() {
     if (fuRec.state === 'recording' || fuRec.state === 'paused') {
@@ -252,7 +321,7 @@ export function RecordFlow() {
                   : <Button size="lg" onClick={rec.pause}><Pause aria-hidden />{t('rec.pause')}</Button>}
                 <Button size="lg" variant="dark" onClick={onStop}><Square aria-hidden />{t('rec.stop')}</Button>
               </div>
-              <span className="text-[0.9375rem] text-muted">{t('rec.yourSpace')}</span>
+              <span className="text-[0.9375rem] text-muted">{hf ? t('rec.autoStop') : t('rec.yourSpace')}</span>
             </>
           ) : (
             <>
@@ -309,6 +378,7 @@ export function RecordFlow() {
             </div>
           )}
           {engineLine}
+          {hf && !editing && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('confirm.voiceShort')} message={voiceMsg} onMic={askConfirm} onDone={voice.finish} />}
           <div className="flex-1" />
           <div className="flex flex-col gap-3">
             <Button variant="primary" size="lg" disabled={!text.trim()} onClick={toReflect}><Check aria-hidden />{t('confirm.yes')}</Button>
@@ -322,7 +392,7 @@ export function RecordFlow() {
 
       {step === 'reflect' && ai && (
         <>
-          {header(3, () => setStep('confirm'), <Chip tone="sand"><Sparkles size={14} aria-hidden />{t('reflect.onDevice')}</Chip>)}
+          {header(3, () => setStep('confirm'), <Chip tone="sand"><Sparkles size={14} aria-hidden />{ai.mode === 'gemini' ? t('reflect.gemini') : t('reflect.onDevice')}</Chip>)}
           <Card className="flex flex-col gap-3 p-5">
             <Label>{t('reflect.understood')}</Label>
             <input value={ai.title} onChange={(e) => setAi({ ...ai, title: e.target.value })} aria-label={t('reflect.titleLabel')}
@@ -368,13 +438,15 @@ export function RecordFlow() {
             {fuIdx >= questions.length && <Bubble soft>{t('reflect.done')}</Bubble>}
           </div>
 
+          {hf && fuIdx < questions.length && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('reflect.voiceShort')} message={voiceMsg} onMic={askFollowUp} onDone={voice.finish} />}
           {fuIdx < questions.length ? (
             <div className="flex flex-col gap-3">
               <textarea value={fuText} onChange={(e) => setFuText(e.target.value)} rows={2} placeholder={t('reflect.answerPlaceholder')} aria-label={t('reflect.answerPlaceholder')}
                 className="w-full rounded-2xl border-[1.5px] border-line-strong bg-surface p-3.5 text-lg text-ink outline-none focus:border-primary" />
               <div className="flex items-center gap-3">
                 <Button className="flex-1" size="lg" onClick={() => nextQuestion(true)}><SkipForward size={20} aria-hidden />{t('c.skip')}</Button>
-                <RecordButton size={84} active={fuRec.state === 'recording'} label={t('reflect.answerVoice')} onClick={onFollowUpMic}
+                <RecordButton size={84} active={fuRec.state === 'recording' || voice.phase === 'listening'} label={t('reflect.answerVoice')}
+                  onClick={hf ? () => (voice.phase === 'listening' ? voice.finish() : askFollowUp()) : onFollowUpMic}
                   icon={fuBusy ? <Loader2 className="animate-spin" size={30} /> : fuRec.state === 'recording' ? <Square size={28} fill="currentColor" /> : undefined} />
                 <Button className="flex-1" size="lg" variant="dark" disabled={!fuText.trim()} onClick={() => nextQuestion(false)}>{t('c.next')}</Button>
               </div>
@@ -409,6 +481,7 @@ export function RecordFlow() {
             ))}
             <div className="rounded-2xl bg-soft px-3.5 py-3"><Label>{t('review.summary')}</Label><p className="m-0 mt-1 text-base text-body">{summarize(text)}</p></div>
           </Card>
+          {hf && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('review.voiceShort')} message={voiceMsg} onMic={askSave} onDone={voice.finish} />}
           <div className="flex-1" />
           <div className="flex flex-col gap-3">
             <Button variant="primary" size="lg" onClick={save}><Check aria-hidden />{t('review.saveMemory')}</Button>

@@ -49,3 +49,15 @@ def test_rejects_bad_input():
     assert client.post("/api/transcribe", json={"audio": "not base64!!"}).status_code == 400
     assert client.post("/api/transcribe", json={"audio": b64(np.zeros(10)), "languages": ["tamil"]}).status_code == 400
     assert client.post("/api/transcribe", json={"audio": base64.b64encode(b"RIFFjunk").decode()}).status_code == 400
+
+
+def test_tanglish_detection():
+    assert engines.is_tanglish("Today office la romba nalla day. My team appreciated my presentation.")
+    assert engines.is_tanglish("Nethu Amma veetla family dinner, romba happy-a irundhuchu")
+    assert not engines.is_tanglish("Today was a really good day at the office. My team appreciated my presentation.")
+
+
+def test_analyze_without_key_is_key_not_set(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    assert client.post("/api/analyze", json={"text": "hello"}).status_code == 503
+    assert client.get("/api/health").json()["understanding"] == "local"

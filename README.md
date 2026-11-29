@@ -22,10 +22,11 @@ Open **http://localhost:3000** in **Chrome or Edge**. Use `localhost`, not a LAN
 
 | Step | What happens |
 |---|---|
-| Welcome | Tap and say a few words. The app **detects your language** (Tamil, English, Hindi, Telugu, Kannada, Malayalam, Bengali, Marathi) and offers the **app language**: your language or English. Tamil and English interfaces are built in. You can also pick the language manually. |
+| Hands-free | On by default. Each step is read aloud and the app **listens for your answer**: recording stops by itself when you stop talking; Confirm, follow-ups and Save are answered by voice ("yes / aamaa / sari", "no / illa", "edit", "skip"). Buttons always work as a fallback. |
+| Welcome | Tap once and say a few words. The app **detects your language** (Tamil, English, Hindi, Telugu, Kannada, Malayalam, Bengali, Marathi) then **asks out loud** whether to continue in your language or English and listens for the answer. Tanglish speech is recognised as Tamil. Tamil and English interfaces are built in. You can also pick the language manually. |
 | Record | Real audio (MediaRecorder), live waveform, timer, pause / resume / stop / cancel, and rough live text from the browser. |
 | Confirm | *"Did I understand that correctly?"* Words the model is unsure of are highlighted. Tap a word to fix it, edit the text, play the recording, or record again. Nothing is saved yet. |
-| Understand + ReflectBack | Title, feelings, category, suggested people and place. Anything not mentioned shows **"Not mentioned"**, so nothing is guessed. Up to 2 follow-up questions; answer by voice or text, or skip. |
+| Understand + ReflectBack | **Google Gemini** (when `GEMINI_API_KEY` is set) extracts the title, feelings, category, people and **the place it happened** from the confirmed text, plus 2 follow-up questions; without a key, on-device rules do it. Anything not mentioned shows **"Not mentioned"**, so nothing is guessed. Up to 2 follow-up questions; answer by voice or text, or skip. |
 | Review & save | The full memory, saved **only** when you tap *Save memory*. |
 | Memories | Timeline with search and filters, a calendar with streaks, and a 30-day feelings chart. |
 | Ask Your Past | Ask by voice or text in English, Tamil or Tanglish (e.g. *போன மாசம்*). The app understands time ranges, feelings, people and words, and answers only from saved memories. If nothing matches, it says so. |
@@ -48,6 +49,8 @@ Browser ── MediaRecorder (webm) ─► converted to 16 kHz WAV in the browse
 - **Wispr Flow** is the primary engine for transcription and language detection (`api/engines.py`, `transcribe_wispr`). The Wispr Flow API is invite-only, and **this integration hasn't been tested against a live key yet**: we're waiting for API access. It follows the documented REST contract (`POST /api/v1/dash/api`, base64 16 kHz WAV, `language` candidates, response `text` + `detected_language`). Set `WISPR_FLOW_API_KEY` in `.env` to turn it on.
 - **Fallback:** `faster-whisper small` runs locally inside the `api` container. It needs no key and sends nothing to third parties.
 - The interface always says which engine transcribed a memory.
+- **Tanglish:** Whisper hears Tanglish as English and garbles it, so the server gives it a short Tanglish example to keep romanised Tamil words as spoken ("office la romba nalla day") and reports the language as Tamil.
+- **Gemini (optional):** `POST /api/analyze` sends only the confirmed text (never audio) to Gemini with a fixed JSON schema. If a model is overloaded it tries `gemini-3.5-flash-lite` → `gemini-2.5-flash` → `gemini-3.8-flash`; if all fail, on-device rules are used.
 - Every text box also works with the **Wispr Flow desktop app**: you can dictate into it.
 
 ## Architecture
@@ -87,4 +90,5 @@ docker compose run --rm --no-deps api python -m pytest -q            # API: sile
 - **CPU speed:** the local model takes a few seconds per recording on a laptop. Set `WHISPER_MODEL=base` for faster but less accurate results.
 - **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript comes from our own server.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
+- **Accounts:** there are none. Everything is stored on the device. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
 - **Sample memories** are marked "Sample" and can be removed in Settings.

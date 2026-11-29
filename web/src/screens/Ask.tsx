@@ -21,6 +21,8 @@ export function Ask() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const onMicRef = useRef<() => void>(() => {});
+  onMicRef.current = onMic;
 
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
   useEffect(() => { if (rec.error) toast(t('p.denied')); }, [rec.error, t]);
@@ -50,7 +52,7 @@ export function Ask() {
         else ask(r.text);
       } catch { toast(t('p.network')); }
       setBusy(false);
-    } else await rec.start();
+    } else await rec.start({ silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000, onAuto: () => onMicRef.current() });
   }
 
   function rate(id: number, yes: boolean) {

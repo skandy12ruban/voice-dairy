@@ -29,11 +29,13 @@ export async function transcribeBlob(blob: Blob, languages: string[]): Promise<T
   return res.json();
 }
 
-export async function engineStatus(): Promise<'wispr' | 'local' | 'offline'> {
+export async function engineStatus(): Promise<{ engine: 'wispr' | 'local' | 'offline'; understanding: 'gemini' | 'local' }> {
   try {
     const r = await fetch('/api/health');
-    return r.ok ? (await r.json()).engine : 'offline';
+    if (!r.ok) throw new Error();
+    const j = await r.json();
+    return { engine: j.engine, understanding: j.understanding ?? 'local' };
   } catch {
-    return 'offline';
+    return { engine: 'offline', understanding: 'local' };
   }
 }

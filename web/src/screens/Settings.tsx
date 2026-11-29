@@ -4,7 +4,7 @@ import { type Key, useT } from '../i18n';
 import { Button, Card, ConfirmSheet, IconButton, Label, toast } from '../components/ui';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { navigate } from '../lib/router';
-import { deleteAll, removeSamples, resetSamples, updateSettings, useAppState } from '../lib/store';
+import { deleteAll, removeSamples, resetSamples, startOver, updateSettings, useAppState } from '../lib/store';
 import { engineStatus } from '../lib/transcribe';
 import { download, memoryToText } from './MemoryDetail';
 
@@ -22,12 +22,13 @@ function Seg<T extends string>({ value, options, onChange, label }: { value: T; 
 export function Settings() {
   const { t } = useT();
   const { settings, memories } = useAppState();
-  const [engine, setEngine] = useState<'wispr' | 'local' | 'offline' | null>(null);
+  const [status, setStatus] = useState<Awaited<ReturnType<typeof engineStatus>> | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
+  const [confirmStartOver, setConfirmStartOver] = useState(false);
 
   useEffect(() => {
-    engineStatus().then(setEngine);
+    engineStatus().then(setStatus);
     navigator.storage?.estimate?.().then((e) => e.usage != null && setStorage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`)).catch(() => {});
   }, []);
 
@@ -71,6 +72,10 @@ export function Settings() {
             options={[{ v: 'light', label: t('set.light') }, { v: 'dark', label: t('set.dark') }]} />
         </div>
         <label className="flex min-h-12 items-center justify-between gap-3">
+          <span className="flex flex-col"><span className="text-[1.0625rem] font-medium">{t('set.handsFree')}</span><span className="text-sm text-muted">{t('set.handsFreeNote')}</span></span>
+          <input type="checkbox" checked={settings.handsFree} onChange={(e) => updateSettings({ handsFree: e.target.checked })} className="size-6 shrink-0 accent-[var(--color-primary)]" />
+        </label>
+        <label className="flex min-h-12 items-center justify-between gap-3">
           <span className="text-[1.0625rem] font-medium">{t('set.readAloud')}</span>
           <input type="checkbox" checked={settings.readAloud} onChange={(e) => updateSettings({ readAloud: e.target.checked })} className="size-6 accent-[var(--color-primary)]" />
         </label>
@@ -78,8 +83,10 @@ export function Settings() {
 
       <Card className="flex flex-col gap-1.5 p-4">
         <Label>{t('set.engine')}</Label>
-        <span className="text-base font-semibold">{engine ? t(`set.engine.${engine}` as Key) : '…'}</span>
+        <span className="text-base font-semibold">{status ? t(`set.engine.${status.engine}` as Key) : '…'}</span>
         <span className="text-[0.9375rem] text-muted">{t('set.wisprNote')}</span>
+        <span className="mt-2"><Label>{t('set.understanding')}</Label></span>
+        <span className="text-base font-semibold">{status ? t(`set.understanding.${status.understanding}` as Key) : '…'}</span>
       </Card>
 
       <section className="flex flex-col gap-2 rounded-[20px] bg-sage p-4 text-sage-ink">
@@ -87,6 +94,7 @@ export function Settings() {
         <p className="m-0 text-[0.9375rem]">{t('set.privacy1')}</p>
         <p className="m-0 text-[0.9375rem]">{t('set.privacy2')}</p>
         <p className="m-0 text-[0.9375rem]">{t('set.privacy3')}</p>
+        <p className="m-0 text-[0.9375rem]">{t('set.privacy4')}</p>
       </section>
 
       <Card className="flex flex-col gap-2 p-4">
@@ -106,7 +114,11 @@ export function Settings() {
           <Button onClick={() => { removeSamples(); toast(t('c.done')); }}>{t('set.removeSamples')}</Button>
         </div>
         <Button variant="danger" onClick={() => setConfirmAll(true)}>{t('set.deleteAll')}</Button>
+        <Button variant="danger" onClick={() => setConfirmStartOver(true)}>{t('set.startOver')}</Button>
       </Card>
+
+      <ConfirmSheet open={confirmStartOver} title={t('set.startOverTitle')} body={t('set.startOverBody')} confirmLabel={t('set.startOver')}
+        onCancel={() => setConfirmStartOver(false)} onConfirm={startOver} />
 
       <ConfirmSheet open={confirmAll} title={t('set.deleteAllTitle')} body={t('set.deleteAllBody')} confirmLabel={t('c.delete')}
         onCancel={() => setConfirmAll(false)} onConfirm={async () => { await deleteAll(); setConfirmAll(false); toast(t('c.done')); }} />
