@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { markActivity, stopSpeaking } from './tts';
 
 export type RecState = 'idle' | 'requesting' | 'recording' | 'paused';
 export type RecError = 'denied' | 'unsupported' | 'failed' | null;
@@ -36,6 +37,8 @@ export function useRecorder() {
 
   const start = useCallback(async (auto?: AutoStop) => {
     if (!canRecord()) { setError('unsupported'); return false; }
+    stopSpeaking(); // every recording (memory, follow-up, question) starts with the app silent
+    markActivity();
     setError(null); setState('requesting');
     let stream: MediaStream;
     try {

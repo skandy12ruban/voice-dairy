@@ -11,6 +11,7 @@ import os
 import re
 import sys
 import threading
+import time
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
@@ -30,6 +31,9 @@ app = FastAPI(title="Voice Diary TTS")
 state = {"status": "starting", "error": None}
 model = None
 lock = threading.Lock()  # one synthesis at a time on CPU
+live_waiting = 0  # live /speak sentences queued or running; background prewarm yields to them
+last_live = 0.0   # monotonic time of the last live request
+IDLE_S = 8.0      # prewarm only after this long without live speech
 
 
 def load():
@@ -46,7 +50,10 @@ def load():
         sys.path.insert(0, str(MODEL_DIR))
         import torch
 
-        torch.set_num_threads(os.cpu_count() or 2)
+        # The other half of the cores; Whisper (api container) uses the first half.
+        cpus = os.cpu_count() or 2
+        torch.set_num_threads(int(os.getenv("TTS_THREADS", "0")) or max(1, cpus - cpus // 2))
+        torch.set_num_interop_threads(1)
         from dhvaani import DhVaani
 
         model = DhVaani(model_dir=MODEL_DIR, device="cpu")
@@ -107,14 +114,28 @@ def speak(body: SpeakIn):
     parts = split_sentences(body.text)[:40]
 
     def stream():
+        global live_waiting, last_live
         # NDJSON: one line per sentence, each a complete 24 kHz WAV, sent as soon as it is ready.
         for p in parts:
+            live_waiting += 1
+            last_live = time.monotonic()
             try:
                 yield json.dumps({"audio": base64.b64encode(synth(p)).decode()}) + "\n"
             except Exception:
                 log.exception("synthesis failed")
+            finally:
+                live_waiting -= 1
+                last_live = time.monotonic()
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+@app.post("/activity")
+def activity():
+    """The browser pings this when the user records or transcribes, so background prewarm leaves Whisper the CPU."""
+    global last_live
+    last_live = time.monotonic()
+    return {"ok": True}
 
 
 class PrewarmIn(BaseModel):
@@ -130,6 +151,10 @@ def prewarm(body: PrewarmIn):
 
     def run():
         for s in todo:
+            # Only use the CPU when nobody is talking to the app: live speech (and the user's
+            # recordings, which happen around it) must never queue behind background work.
+            while live_waiting or time.monotonic() - last_live < IDLE_S:
+                time.sleep(0.5)
             try:
                 synth(s)
             except Exception:

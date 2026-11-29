@@ -88,6 +88,11 @@ export async function voiceStatus(): Promise<VoiceStatus> {
   }
 }
 
+/** Tell the voice service the user is busy (recording / transcribing) so background work pauses. */
+export function markActivity() {
+  fetch('/api/tts/activity', { method: 'POST' }).catch(() => {});
+}
+
 /** Ask the server to pre-generate fixed prompts so they play instantly. */
 export function prewarm(texts: string[]) {
   fetch('/api/tts/prewarm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts }) }).catch(() => {});

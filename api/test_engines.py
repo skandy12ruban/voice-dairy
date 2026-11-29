@@ -73,3 +73,25 @@ def test_answer_drops_ids_gemini_invented(monkeypatch):
     monkeypatch.setattr(engines, "gemini_json", lambda p, s: {"answer": "On Saturday you had dinner with Amma.", "memoryIds": ["m1", "fake"]})
     out = engines.answer_gemini("dinner?", [{"id": "m1", "date": "2026-11-28", "title": "Dinner", "text": "Dinner with Amma", "emotions": ["happy"], "place": None}], "en", "2026-11-30")
     assert out["memoryIds"] == ["m1"]
+
+
+def test_gemini_chain_respects_total_budget(monkeypatch):
+    import time, httpx
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines, "GEMINI_BUDGET_S", 1.5)
+    calls = []
+
+    def slow_post(*a, timeout, **kw):
+        calls.append(timeout)
+        time.sleep(min(timeout, 0.6))
+        raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(engines.httpx, "post", slow_post)
+    t = time.monotonic()
+    try:
+        engines.gemini_json("hi", {})
+        assert False, "should raise"
+    except Exception:
+        pass
+    assert time.monotonic() - t < 2.0  # gave up within budget instead of 3 x 12 s
+    assert all(c <= 1.5 for c in calls)

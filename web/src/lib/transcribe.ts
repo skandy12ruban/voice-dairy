@@ -1,4 +1,5 @@
 import type { TranscribeResult } from './types';
+import { markActivity } from './tts';
 import { blobToWav16kBase64 } from './wav';
 
 export class TranscribeError extends Error {
@@ -8,6 +9,7 @@ export class TranscribeError extends Error {
 }
 
 export async function transcribeBlob(blob: Blob, languages: string[]): Promise<TranscribeResult> {
+  markActivity();
   let audio: string;
   try {
     audio = await blobToWav16kBase64(blob);

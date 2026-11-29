@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import { useRecorder } from './recorder';
 import { transcribeBlob } from './transcribe';
+import { stopSpeaking } from './tts';
 
 /** undefined = cancelled (step changed); null = nothing understandable was heard. */
 export type Heard = { text: string; blob: Blob; durationSec: number } | null | undefined;
@@ -14,6 +15,7 @@ export function useListen() {
 
   const listen = useCallback(async (langs: string[], opts: { silenceMs?: number; noSpeechMs?: number; maxMs?: number } = {}): Promise<Heard> => {
     cancelled.current = false;
+    stopSpeaking(); // the mic must never hear the app's own voice
     const quiet = new Promise<void>((r) => { resolveRef.current = r; });
     const ok = await start({ silenceMs: opts.silenceMs ?? 1400, noSpeechMs: opts.noSpeechMs ?? 6000, maxMs: opts.maxMs ?? 15000, onAuto: () => resolveRef.current?.() });
     if (!ok) return null;

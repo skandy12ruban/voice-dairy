@@ -9,6 +9,7 @@ export async function understand(text: string, uiLang: string): Promise<{ ai: AI
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, uiLang }),
+      signal: AbortSignal.timeout(9000),
     });
     if (!res.ok) throw new Error(String(res.status));
     const g = await res.json();

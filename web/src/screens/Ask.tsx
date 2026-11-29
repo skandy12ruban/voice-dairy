@@ -8,7 +8,7 @@ import { answer } from '../lib/memoryAI';
 import { useRecorder } from '../lib/recorder';
 import { getState, updateSettings, useAppState } from '../lib/store';
 import { transcribeBlob } from '../lib/transcribe';
-import { speak } from '../lib/tts';
+import { speak, stopSpeaking } from '../lib/tts';
 import type { Memory } from '../lib/types';
 
 type Turn = { id: number; question: string; text: string; matches: Memory[]; rated?: boolean };
@@ -24,6 +24,7 @@ export function Ask() {
   const onMicRef = useRef<() => void>(() => {});
   onMicRef.current = onMic;
 
+  useEffect(() => () => stopSpeaking(), []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
   useEffect(() => { if (rec.error) toast(t('p.denied')); }, [rec.error, t]);
 
@@ -48,6 +49,7 @@ export function Ask() {
             text: (m.editedTranscript ?? m.originalTranscript).slice(0, 600), emotions: m.ai.emotions, place: m.ai.place,
           })),
         }),
+        signal: AbortSignal.timeout(9000),
       });
       if (!res.ok) throw new Error(String(res.status));
       const ai = await res.json();

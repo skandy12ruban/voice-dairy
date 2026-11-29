@@ -9,6 +9,11 @@ import engines
 
 app = FastAPI(title="Voice Diary API")
 
+
+@app.on_event("startup")
+def startup():
+    engines.threading.Thread(target=engines.warm_up, daemon=True).start()
+
 LANG_RE = re.compile(r"^[a-z]{2}$")
 
 

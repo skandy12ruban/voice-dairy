@@ -3,21 +3,42 @@ services:
     build: ./web
     ports:
       - "3000:3000"
+    restart: unless-stopped
     depends_on:
-      - api
-      - tts
+      api:
+        condition: service_healthy
+      tts:
+        condition: service_healthy
+
   api:
     build: ./api
+    restart: unless-stopped
     env_file:
       - path: .env
         required: false
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
+
+  # DhVaani-0.5 voice. Healthy as soon as it serves /health; the model itself may still be
+  # downloading/loading (status "loading"), or absent without HF_TOKEN (status "no_token").
   tts:
     build: ./tts
+    restart: unless-stopped
     env_file:
       - path: .env
         required: false
     volumes:
       - tts-models:/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 20s
 
 volumes:
   tts-models:

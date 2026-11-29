@@ -5,6 +5,8 @@ import json
 import logging
 import os
 import re
+import threading
+import time
 import wave
 from functools import lru_cache
 
@@ -89,7 +91,19 @@ def transcribe_wispr(wav: bytes, candidates: list[str]) -> dict:
 def local_model():
     from faster_whisper import WhisperModel
 
-    return WhisperModel(os.getenv("WHISPER_MODEL", "small"), device="cpu", compute_type="int8", download_root="/models")
+    # Half the cores: DhVaani (tts container) uses the other half, so neither starves the other.
+    threads = int(os.getenv("WHISPER_THREADS", "0")) or max(1, (os.cpu_count() or 2) // 2)
+    return WhisperModel(os.getenv("WHISPER_MODEL", "small"), device="cpu", compute_type="int8", download_root="/models", cpu_threads=threads)
+
+
+def warm_up():
+    """Load Whisper and run it once at startup, so the first real recording isn't slow."""
+    try:
+        model = local_model()
+        model.detect_language(np.zeros(16000, dtype=np.float32))
+        log.warning("whisper warm")
+    except Exception:
+        log.exception("whisper warm-up failed")
 
 
 # Whisper hears Tanglish as English and, unprompted, garbles it ("Romba Nalla Day", "Sarkoora").
@@ -206,18 +220,25 @@ ANSWER_SCHEMA = {
 }
 
 
+GEMINI_BUDGET_S = 6.0  # total wait across all models; then the app uses its on-device fallback
+
+
 def gemini_json(prompt: str, schema: dict) -> dict:
-    """Call Gemini with a JSON schema, trying the next model when one is overloaded or slow."""
+    """Call Gemini with a JSON schema, trying the next model when one is overloaded or slow, within GEMINI_BUDGET_S."""
     body = {
         "contents": [{"role": "user", "parts": [{"text": prompt}]}],
         "generationConfig": {"responseMimeType": "application/json", "responseSchema": schema, "temperature": 0.2},
     }
     first = os.getenv("GEMINI_MODEL", "").strip() or GEMINI_FALLBACKS[0]
     last_error: Exception | None = None
+    deadline = time.monotonic() + GEMINI_BUDGET_S
     for model in dict.fromkeys([first, *GEMINI_FALLBACKS]):
+        remaining = deadline - time.monotonic()
+        if remaining < 1:
+            break
         try:
             r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
-                           headers={"x-goog-api-key": gemini_key()}, json=body, timeout=12)
+                           headers={"x-goog-api-key": gemini_key()}, json=body, timeout=remaining)
             if r.status_code in (401, 403):
                 r.raise_for_status()
             if r.status_code == 200:
