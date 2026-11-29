@@ -1,0 +1,139 @@
+"""DhVaani-0.5 (ARTPARK-IISc) text-to-speech, streamed sentence by sentence.
+
+The model is gated on Hugging Face, so it is downloaded at runtime with HF_TOKEN into a volume.
+Without a token the service stays up and reports "no_token"; the app then shows text only.
+"""
+import base64
+import hashlib
+import json
+import logging
+import os
+import re
+import sys
+import threading
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException
+from fastapi.responses import StreamingResponse
+from pydantic import BaseModel, Field
+
+log = logging.getLogger("tts")
+REPO = "ARTPARK-IISc/DhVaani-0.5"
+MODEL_DIR = Path("/models/dhvaani")
+CACHE = Path("/models/tts-cache")
+# Reference voice: the Tamil sample shipped in the official repo, transcript verified with Whisper.
+REF_WAV = MODEL_DIR / "samples" / "tamil.wav"
+REF_TEXT = "என் சித்தப்பா தஞ்சையில் இருக்கிறார்."
+STEPS = int(os.getenv("DHVAANI_STEPS", "8"))  # 8 ≈ real time on a laptop CPU; 16 = higher quality, ~2.5x slower
+
+app = FastAPI(title="Voice Diary TTS")
+state = {"status": "starting", "error": None}
+model = None
+lock = threading.Lock()  # one synthesis at a time on CPU
+
+
+def load():
+    global model
+    token = os.getenv("HF_TOKEN", "").strip()
+    if not token:
+        state.update(status="no_token")
+        return
+    state.update(status="loading")
+    try:
+        from huggingface_hub import snapshot_download
+
+        snapshot_download(REPO, local_dir=MODEL_DIR, token=token)
+        sys.path.insert(0, str(MODEL_DIR))
+        import torch
+
+        torch.set_num_threads(os.cpu_count() or 2)
+        from dhvaani import DhVaani
+
+        model = DhVaani(model_dir=MODEL_DIR, device="cpu")
+        CACHE.mkdir(parents=True, exist_ok=True)
+        state.update(status="ready")
+    except Exception as e:  # bad token, no access, no network
+        log.exception("DhVaani failed to load")
+        state.update(status="error", error=type(e).__name__)
+
+
+@app.on_event("startup")
+def startup():
+    threading.Thread(target=load, daemon=True).start()
+
+
+def split_sentences(text: str, max_len: int = 200) -> list[str]:
+    """Sentences (then commas) so the first audio arrives quickly and each chunk stays short."""
+    text = re.sub(r"\s+", " ", text).strip()
+    out: list[str] = []
+    for s in re.split(r"(?<=[.!?।])\s+", text):
+        while len(s) > max_len:
+            cut = s.rfind(",", 0, max_len)
+            cut = cut if cut > 40 else s.rfind(" ", 0, max_len)
+            cut = cut if cut > 0 else max_len
+            out.append(s[: cut + 1].strip())
+            s = s[cut + 1 :].strip()
+        if s:
+            out.append(s)
+    return out
+
+
+def synth(sentence: str) -> bytes:
+    key = hashlib.sha1(f"{STEPS}|{REF_TEXT}|{sentence}".encode()).hexdigest()
+    path = CACHE / f"{key}.wav"
+    if path.exists():
+        return path.read_bytes()
+    with lock:
+        if not path.exists():
+            tmp = CACHE / f"{key}.tmp.wav"
+            model.synthesize(sentence, REF_WAV, REF_TEXT, str(tmp), num_step=STEPS)
+            tmp.rename(path)
+    return path.read_bytes()
+
+
+@app.get("/health")
+def health():
+    return state
+
+
+class SpeakIn(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
+
+@app.post("/speak")
+def speak(body: SpeakIn):
+    if state["status"] != "ready":
+        raise HTTPException(503, state["status"])
+    parts = split_sentences(body.text)[:40]
+
+    def stream():
+        # NDJSON: one line per sentence, each a complete 24 kHz WAV, sent as soon as it is ready.
+        for p in parts:
+            try:
+                yield json.dumps({"audio": base64.b64encode(synth(p)).decode()}) + "\n"
+            except Exception:
+                log.exception("synthesis failed")
+
+    return StreamingResponse(stream(), media_type="application/x-ndjson")
+
+
+class PrewarmIn(BaseModel):
+    texts: list[str] = Field(max_length=200)
+
+
+@app.post("/prewarm")
+def prewarm(body: PrewarmIn):
+    """Pre-generate fixed prompts in the background so they play instantly later."""
+    if state["status"] != "ready":
+        raise HTTPException(503, state["status"])
+    todo = [s for t in body.texts[:200] for s in split_sentences(t[:600])]
+
+    def run():
+        for s in todo:
+            try:
+                synth(s)
+            except Exception:
+                log.exception("prewarm failed")
+
+    threading.Thread(target=run, daemon=True).start()
+    return {"queued": len(todo)}

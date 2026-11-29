@@ -1,26 +1,94 @@
-import { langInfo } from './languages';
+// Read-aloud with DhVaani-0.5 only (no system voice). The server streams one WAV per sentence
+// as NDJSON; each plays as soon as it arrives, queued gap-free on one AudioContext.
+let ctx: AudioContext | null = null;
+let session = 0;
+let controller: AbortController | null = null;
+let sources: AudioBufferSourceNode[] = [];
+let waiters: (() => void)[] = [];
 
-/** Speak text and resolve when finished (or after a safety timeout — some browsers never fire onend). */
-export function speak(text: string, lang: string): Promise<void> {
-  if (typeof speechSynthesis === 'undefined' || !text) return Promise.resolve();
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  const bcp = langInfo(lang).bcp47;
-  const voices = speechSynthesis.getVoices();
-  const voice = voices.find((v) => v.lang === bcp) ?? voices.find((v) => v.lang.startsWith(lang)) ?? voices.find((v) => v.lang === 'en-IN');
-  if (voice) u.voice = voice;
-  u.lang = voice?.lang ?? bcp;
-  u.rate = 0.95;
-  return new Promise((resolve) => {
-    const done = () => { clearTimeout(timer); resolve(); };
-    const timer = setTimeout(done, Math.max(3000, text.length * 110));
-    u.onend = done;
-    u.onerror = done;
-    speechSynthesis.speak(u);
-  });
+function audio() {
+  if (!ctx) ctx = new AudioContext();
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+  return ctx;
 }
 
-/** Language to read a transcript in: Tamil voice for Tamil script, Indian English voice otherwise (incl. Tanglish). */
-export const voiceLangFor = (text: string) => (/[஀-௿]/.test(text) ? 'ta' : 'en');
+export function stopSpeaking() {
+  session++;
+  controller?.abort();
+  controller = null;
+  sources.forEach((s) => { try { s.stop(); } catch { /* already stopped */ } });
+  sources = [];
+  waiters.forEach((w) => w());
+  waiters = [];
+}
 
-export const stopSpeaking = () => typeof speechSynthesis !== 'undefined' && speechSynthesis.cancel();
+/** Speak and resolve when playback ends (or is stopped). If the voice service isn't ready, resolves silently. */
+export async function speak(text: string, _lang?: string): Promise<void> {
+  stopSpeaking();
+  if (!text.trim()) return;
+  const mine = ++session;
+  const c = audio();
+  controller = new AbortController();
+  let res: Response;
+  try {
+    res = await fetch('/api/tts/speak', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text }), signal: controller.signal,
+    });
+  } catch {
+    return;
+  }
+  if (!res.ok || !res.body) return;
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  let playAt = 0;
+  let last: Promise<void> = Promise.resolve();
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let nl: number;
+      while ((nl = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, nl);
+        buf = buf.slice(nl + 1);
+        if (!line.trim()) continue;
+        const bytes = Uint8Array.from(atob(JSON.parse(line).audio), (ch) => ch.charCodeAt(0));
+        const decoded = await c.decodeAudioData(bytes.buffer);
+        if (mine !== session) return;
+        const src = c.createBufferSource();
+        src.buffer = decoded;
+        src.connect(c.destination);
+        playAt = Math.max(playAt, c.currentTime + 0.05);
+        src.start(playAt);
+        playAt += decoded.duration;
+        sources.push(src);
+        last = new Promise((resolve) => { src.onended = () => resolve(); waiters.push(resolve); });
+      }
+    }
+  } catch {
+    return;
+  }
+  if (mine === session) await last;
+}
+
+/** Transcripts and prompts are spoken by the same DhVaani voice; it reads Tamil and Latin script. */
+export const voiceLangFor = (_text: string) => 'auto';
+
+export type VoiceStatus = 'ready' | 'loading' | 'starting' | 'no_token' | 'error' | 'offline';
+
+export async function voiceStatus(): Promise<VoiceStatus> {
+  try {
+    const r = await fetch('/api/tts/health');
+    return r.ok ? (await r.json()).status : 'offline';
+  } catch {
+    return 'offline';
+  }
+}
+
+/** Ask the server to pre-generate fixed prompts so they play instantly. */
+export function prewarm(texts: string[]) {
+  fetch('/api/tts/prewarm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts }) }).catch(() => {});
+}

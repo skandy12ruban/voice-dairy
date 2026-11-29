@@ -5,8 +5,19 @@ services:
       - "3000:3000"
     depends_on:
       - api
+      - tts
   api:
     build: ./api
     env_file:
       - path: .env
         required: false
+  tts:
+    build: ./tts
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - tts-models:/models
+
+volumes:
+  tts-models:

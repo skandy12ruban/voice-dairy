@@ -210,7 +210,7 @@
   "set.privacyTitle": "Your privacy",
   "set.privacy1": "Memories and recordings are stored only on this device. Nothing is synced to the cloud.",
   "set.privacy2": "To turn speech into text, a copy of each recording is sent to this app's own server, and to Wispr Flow when a key is set. It is not kept there.",
-  "set.privacy3": "Live text while you speak uses your browser's speech service. In Chrome, this sends audio to Google.",
+  "set.privacy3": "Read-aloud uses the DhVaani voice model running on this app's own server; text is not sent to any outside voice service.",
   "set.wisprNote": "Works with Wispr Flow: dictate into any text box.",
   "set.data": "Your data",
   "set.exportJson": "Export all (JSON)",
@@ -263,8 +263,15 @@
   "set.understanding": "Memory understanding",
   "set.understanding.gemini": "Google Gemini extracts feelings, place and people from your confirmed text.",
   "set.understanding.local": "Gemini key not set. Using on-device rules.",
-  "set.privacy4": "When a Gemini key is set, the confirmed text (not the audio) is sent to Google Gemini to find feelings, place and people.",
+  "set.privacy4": "When a Gemini key is set, Google Gemini receives the confirmed text of a new memory, and for Ask Your Past your question plus short excerpts of your saved memories. Audio is never sent to Gemini.",
   "set.startOver": "Start over as a new user",
   "set.startOverTitle": "Start over as a new user?",
-  "set.startOverBody": "There are no accounts: everything lives on this device. Starting over deletes all memories, recordings and settings here, then shows the welcome screen."
+  "set.startOverBody": "There are no accounts: everything lives on this device. Starting over deletes all memories, recordings and settings here, then shows the welcome screen.",
+  "set.voice": "Voice (DhVaani-0.5, IISc)",
+  "set.voice.ready": "DhVaani voice is ready. It runs on this app's own server.",
+  "set.voice.loading": "DhVaani voice is loading. The first start downloads the model (about 500 MB).",
+  "set.voice.starting": "DhVaani voice is starting…",
+  "set.voice.no_token": "Voice not available: HF_TOKEN is not set, so replies are shown as text only.",
+  "set.voice.error": "The voice model failed to load. Check HF_TOKEN and access to ARTPARK-IISc/DhVaani-0.5.",
+  "set.voice.offline": "The voice service isn't reachable. Replies are shown as text."
 }

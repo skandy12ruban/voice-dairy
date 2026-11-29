@@ -51,3 +51,30 @@ def analyze(body: AnalyzeIn):
     except Exception as e:  # quota, auth, network, bad JSON: the app falls back to on-device rules
         engines.log.warning("Gemini analyze failed: %s", type(e).__name__)
         raise HTTPException(502, "Gemini unavailable")
+
+
+class MemoryBrief(BaseModel):
+    id: str = Field(max_length=80)
+    date: str = Field(max_length=40)
+    title: str = Field(max_length=120)
+    text: str = Field(max_length=600)
+    emotions: list[str] = Field(default=[], max_length=10)
+    place: str | None = Field(default=None, max_length=120)
+
+
+class AnswerIn(BaseModel):
+    question: str = Field(min_length=1, max_length=500)
+    memories: list[MemoryBrief] = Field(max_length=120)
+    uiLang: str = Field(default="en", pattern=r"^[a-z]{2}$")
+    today: str = Field(max_length=40)
+
+
+@app.post("/api/answer")
+def answer(body: AnswerIn):
+    if not engines.gemini_key():
+        raise HTTPException(503, "Gemini key not set")
+    try:
+        return engines.answer_gemini(body.question, [m.model_dump() for m in body.memories], body.uiLang, body.today)
+    except Exception as e:
+        engines.log.warning("Gemini answer failed: %s", type(e).__name__)
+        raise HTTPException(502, "Gemini unavailable")

@@ -6,6 +6,7 @@ import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { navigate } from '../lib/router';
 import { deleteAll, removeSamples, resetSamples, startOver, updateSettings, useAppState } from '../lib/store';
 import { engineStatus } from '../lib/transcribe';
+import { type VoiceStatus, voiceStatus } from '../lib/tts';
 import { download, memoryToText } from './MemoryDetail';
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string; style?: string }[]; onChange: (v: T) => void; label: string }) {
@@ -24,11 +25,13 @@ export function Settings() {
   const { settings, memories } = useAppState();
   const [status, setStatus] = useState<Awaited<ReturnType<typeof engineStatus>> | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
+  const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
 
   useEffect(() => {
     engineStatus().then(setStatus);
+    voiceStatus().then(setVoice);
     navigator.storage?.estimate?.().then((e) => e.usage != null && setStorage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`)).catch(() => {});
   }, []);
 
@@ -85,6 +88,8 @@ export function Settings() {
         <Label>{t('set.engine')}</Label>
         <span className="text-base font-semibold">{status ? t(`set.engine.${status.engine}` as Key) : '…'}</span>
         <span className="text-[0.9375rem] text-muted">{t('set.wisprNote')}</span>
+        <span className="mt-2"><Label>{t('set.voice')}</Label></span>
+        <span className="text-base font-semibold">{voice ? t(`set.voice.${voice}` as Key) : '…'}</span>
         <span className="mt-2"><Label>{t('set.understanding')}</Label></span>
         <span className="text-base font-semibold">{status ? t(`set.understanding.${status.understanding}` as Key) : '…'}</span>
       </Card>

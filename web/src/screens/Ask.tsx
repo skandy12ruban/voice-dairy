@@ -27,18 +27,43 @@ export function Ask() {
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
   useEffect(() => { if (rec.error) toast(t('p.denied')); }, [rec.error, t]);
 
-  function ask(question: string) {
+  async function ask(question: string) {
     const q = question.trim();
     if (!q) return;
-    const res = answer(q, memories);
-    const n = res.matches.length;
-    const what = [res.emotion && t(`emo.${res.emotion}` as Key).toLowerCase(), n === 1 ? t('ask.memory') : t('ask.memories')].filter(Boolean).join(' ');
-    const when = res.range ? t(`range.${res.range.key}` as Key) : '';
-    const text = n ? `${t('ask.found', { n, what, when }).replace(/\s+\./, '.').replace(/\s+/g, ' ')} ${t('ask.which')}` : t('ask.none');
-    setTurns((ts) => [...ts, { id: Date.now(), question: q, text, matches: res.matches.slice(0, 6) }]);
-    updateSettings({ asked: getState().settings.asked + 1 });
-    if (settings.readAloud) speak(n ? `${text} ${res.matches.slice(0, 3).map((m) => m.ai.title).join(', ')}` : text, lang);
     setInput('');
+    setBusy(true);
+    updateSettings({ asked: getState().settings.asked + 1 });
+    const local = answer(q, memories);
+    let text: string;
+    let matches: Memory[];
+    try {
+      // AI answer grounded only in saved memories: local matches first, then the most recent ones.
+      const pool = [...local.matches, ...memories.filter((m) => !local.matches.includes(m))].slice(0, 80);
+      const res = await fetch('/api/answer', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          question: q, uiLang: lang, today: new Date().toDateString(),
+          memories: pool.map((m) => ({
+            id: m.id, date: new Date(m.memoryDate).toDateString(), title: m.ai.title,
+            text: (m.editedTranscript ?? m.originalTranscript).slice(0, 600), emotions: m.ai.emotions, place: m.ai.place,
+          })),
+        }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      const ai = await res.json();
+      text = ai.answer;
+      matches = (ai.memoryIds as string[]).map((id) => memories.find((m) => m.id === id)).filter(Boolean) as Memory[];
+    } catch {
+      // No Gemini key or Gemini unavailable: a templated answer from the same saved memories.
+      const n = local.matches.length;
+      const what = [local.emotion && t(`emo.${local.emotion}` as Key).toLowerCase(), n === 1 ? t('ask.memory') : t('ask.memories')].filter(Boolean).join(' ');
+      const when = local.range ? t(`range.${local.range.key}` as Key) : '';
+      text = n ? `${t('ask.found', { n, what, when }).replace(/\s+\./, '.').replace(/\s+/g, ' ')} ${t('ask.which')}` : t('ask.none');
+      matches = local.matches;
+    }
+    setBusy(false);
+    setTurns((ts) => [...ts, { id: Date.now(), question: q, text, matches: matches.slice(0, 6) }]);
+    if (settings.readAloud) speak(text, lang);
   }
 
   async function onMic() {

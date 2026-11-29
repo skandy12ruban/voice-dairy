@@ -61,3 +61,15 @@ def test_analyze_without_key_is_key_not_set(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
     assert client.post("/api/analyze", json={"text": "hello"}).status_code == 503
     assert client.get("/api/health").json()["understanding"] == "local"
+
+
+def test_answer_without_key_is_key_not_set(monkeypatch):
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    r = client.post("/api/answer", json={"question": "happy?", "memories": [], "today": "2026-11-30"})
+    assert r.status_code == 503
+
+
+def test_answer_drops_ids_gemini_invented(monkeypatch):
+    monkeypatch.setattr(engines, "gemini_json", lambda p, s: {"answer": "On Saturday you had dinner with Amma.", "memoryIds": ["m1", "fake"]})
+    out = engines.answer_gemini("dinner?", [{"id": "m1", "date": "2026-11-28", "title": "Dinner", "text": "Dinner with Amma", "emotions": ["happy"], "place": None}], "en", "2026-11-30")
+    assert out["memoryIds"] == ["m1"]

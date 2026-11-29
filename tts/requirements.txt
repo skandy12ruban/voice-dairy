@@ -1,0 +1,12 @@
+fastapi==0.115.6
+uvicorn==0.32.1
+numpy<2.3
+soundfile==0.13.1
+safetensors==0.4.5
+einops==0.8.0
+vocos==0.1.0
+huggingface_hub==0.26.5
+# Imported by DhVaani's bundled ZipVoice backend but missing from its requirements.txt
+tensorboard==2.18.0
+pydub==0.25.1
+packaging==24.2
