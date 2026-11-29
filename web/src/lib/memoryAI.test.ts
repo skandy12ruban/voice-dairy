@@ -52,3 +52,9 @@ describe('answer', () => {
     expect(answer('dinner with Amma', memories, NOW).matches.map((m) => m.id)).toEqual(['now']);
   });
 });
+
+describe('people with honorifics', () => {
+  it('finds a name at a sentence start when followed by sir', () => {
+    expect(analyze('Great day. Karthik sir also said well done.').people).toContain('Karthik');
+  });
+});

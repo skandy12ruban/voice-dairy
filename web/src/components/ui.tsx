@@ -57,7 +57,7 @@ export function Chip({ children, tone = 'blue', dashed }: { children: ReactNode;
 
 export function SampleBadge() {
   const { t } = useT();
-  return <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-sand-ink">{t('c.sample')}</span>;
+  return <span className="self-center rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-sand-ink">{t('c.sample')}</span>;
 }
 
 export const Label = ({ children }: { children: ReactNode }) => (

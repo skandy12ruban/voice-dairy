@@ -20,6 +20,7 @@ export function Welcome() {
   const [heard, setHeard] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [uiPick, setUiPick] = useState<string | null>(null);
+  const [byVoice, setByVoice] = useState(false);
   const stopping = useRef(false);
 
   async function finishSample() {
@@ -34,6 +35,7 @@ export function Welcome() {
       if (r.silent || !r.detectedLanguage) throw new Error('nothing heard');
       const code = LANGUAGES.some((l) => l.code === r.detectedLanguage) ? r.detectedLanguage : 'en';
       setHeard(code);
+      setByVoice(true);
       updateSettings({ speechLang: code, appLang: UI_LANGS.includes(code) ? code : 'en' });
       setPhase('detected');
     } catch {
@@ -54,6 +56,7 @@ export function Welcome() {
 
   function choose(code: string) {
     setHeard(code);
+    setByVoice(false);
     setUiPick(null);
     updateSettings({ speechLang: code, appLang: UI_LANGS.includes(code) ? code : 'en' });
     setPicking(false);
@@ -103,7 +106,7 @@ export function Welcome() {
           <div className="flex items-center gap-3.5 rounded-[20px] border-2 border-primary bg-lav-soft px-4 py-3.5">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary"><Check size={18} strokeWidth={3} /></span>
             <span className="flex flex-col">
-              <Label>{t('welcome.weHeard')}</Label>
+              <Label>{byVoice ? t('welcome.weHeard') : t('set.speechLang')}</Label>
               <span className="text-2xl font-bold">{native.native}{native.code !== 'en' && <span className="ml-2 text-[1.0625rem] font-semibold text-lav-ink">· {native.english}</span>}</span>
             </span>
           </div>

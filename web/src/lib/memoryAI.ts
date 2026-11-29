@@ -14,7 +14,7 @@ const EMOTION_WORDS: Record<string, string[]> = {
   nostalgic: ['nostalg', 'old days', 'after years', 'school friend', 'remember', 'pazhaya', 'பழைய', 'நினைவு'],
   sad: ['sad', 'kashtam', 'varutham', 'cried', 'crying', 'upset', 'lonely', 'miss', 'missed', 'கஷ்ட', 'வருத்த', 'அழு'],
   anxious: ['worried', 'worry', 'anxious', 'tension', 'scared', 'bayam', 'kavalai', 'பயம்', 'கவலை'],
-  tired: ['tired', 'exhausted', 'sleepy', 'kalaippu', 'களைப்பு', 'சோர்வு'],
+  tired: ['tired', 'tiring', 'exhausted', 'sleepy', 'kalaippu', 'களைப்பு', 'சோர்வு'],
   frustrated: ['angry', 'frustrat', 'irritat', 'kovam', 'கோபம்', 'traffic'],
 };
 
@@ -60,6 +60,8 @@ export function findPeople(text: string): string[] {
   for (const [k, v] of Object.entries(RELATIONS)) if (text.toLowerCase().includes(k)) out.add(v);
   // Capitalised words that don't start a sentence. Suggestions only — the user confirms them.
   for (const m of text.matchAll(/(?<![.!?]\s|^)\b([A-Z][a-z]{2,})\b/g)) if (!NOT_NAMES.has(m[1])) out.add(m[1]);
+  // A capitalised word before an Indian honorific is a name even at a sentence start ("Karthik sir said…").
+  for (const m of text.matchAll(/\b([A-Z][a-z]{2,})\s+(?:sir|madam|anna|akka|aunty|uncle|mama|athai|chithi|ji)\b/g)) if (!NOT_NAMES.has(m[1])) out.add(m[1]);
   return [...out];
 }
 

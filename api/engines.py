@@ -74,7 +74,7 @@ def transcribe_wispr(wav: bytes, candidates: list[str]) -> dict:
 def local_model():
     from faster_whisper import WhisperModel
 
-    return WhisperModel(os.getenv("WHISPER_MODEL", "base"), device="cpu", compute_type="int8", download_root="/models")
+    return WhisperModel(os.getenv("WHISPER_MODEL", "small"), device="cpu", compute_type="int8", download_root="/models")
 
 
 def transcribe_local(samples: np.ndarray, candidates: list[str]) -> dict:
