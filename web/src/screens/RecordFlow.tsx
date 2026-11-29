@@ -29,7 +29,6 @@ export function RecordFlow() {
   const { settings } = useAppState();
   const { query } = useRoute();
   const rec = useRecorder();
-  const fuRec = useRecorder();
 
   const [step, setStep] = useState<Step>('record');
   const [stage, setStage] = useState(0);
@@ -52,7 +51,6 @@ export function RecordFlow() {
   const [fuIdx, setFuIdx] = useState(0);
   const [fuText, setFuText] = useState('');
   const [fuAudioId, setFuAudioId] = useState<string | undefined>();
-  const [fuBusy, setFuBusy] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const liveRef = useRef<{ stop: () => string } | null>(null);
@@ -203,47 +201,23 @@ export function RecordFlow() {
     else setVoiceMsg(t('voice.didntCatch'));
   }
 
-  // Each step speaks first, then (hands-free) listens. Leaving the step cancels both.
+  // Each step is read aloud. The mic only opens when the person taps it (tap to talk). Leaving the step stops speech.
   useEffect(() => {
     let live = true;
     const say = async (s: string, l = uiLang) => { if (live && settings.readAloud) await speak(s, l); return live; };
     (async () => {
       if (step === 'confirm' && !editing && text.trim()) {
         if (!(await say(t('confirm.readBack'))) || !(await say(text, voiceLangFor(text)))) return;
-        if (!(await say(`${t('confirm.title')} ${hf ? t('confirm.voiceHint') : ''}`))) return;
-        if (live && hf) askConfirm();
+        await say(`${t('confirm.title')} ${t('confirm.voiceHint')}`);
       } else if (step === 'reflect' && ai) {
         const q = questions[fuIdx];
-        if (!(await say(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`))) return;
-        if (!live || !hf) return;
-        if (fuIdx >= questions.length) setStep('review');
-        else askFollowUp();
+        await say(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`);
       } else if (step === 'review' && ai) {
-        if (!(await say(`${t('review.ready')} ${t('review.askSave')} ${hf ? t('review.voiceHint') : ''}`))) return;
-        if (live && hf) askSave();
+        await say(`${t('review.ready')} ${t('review.askSave')} ${t('review.voiceHint')}`);
       }
     })();
     return () => { live = false; voice.cancel(); stopSpeaking(); };
   }, [step, editing, fuIdx]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  async function onFollowUpMic() {
-    if (fuRec.state === 'recording' || fuRec.state === 'paused') {
-      const res = await fuRec.stop();
-      if (!res) return;
-      setFuBusy(true);
-      const id = newId();
-      await putAudio(id, res.blob).catch(() => {});
-      try {
-        const r = await transcribeBlob(res.blob, candidates(settings.speechLang));
-        if (checkVoice(r, res.peak, res.avgRms) === 'silence') { toast(t('p.silence')); deleteAudio(id).catch(() => {}); }
-        else { setFuText(r.text); setFuAudioId(id); }
-      } catch { toast(t('p.network')); }
-      setFuBusy(false);
-    } else {
-      stopSpeaking();
-      await fuRec.start();
-    }
-  }
 
   function save() {
     if (!ai) return;
@@ -378,7 +352,7 @@ export function RecordFlow() {
             </div>
           )}
           {engineLine}
-          {hf && !editing && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('confirm.voiceShort')} message={voiceMsg} onMic={askConfirm} onDone={voice.finish} />}
+          {!editing && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('confirm.voiceShort')} message={voiceMsg} onMic={askConfirm} onDone={voice.finish} />}
           <div className="flex-1" />
           <div className="flex flex-col gap-3">
             <Button variant="primary" size="lg" disabled={!text.trim()} onClick={toReflect}><Check aria-hidden />{t('confirm.yes')}</Button>
@@ -438,16 +412,16 @@ export function RecordFlow() {
             {fuIdx >= questions.length && <Bubble soft>{t('reflect.done')}</Bubble>}
           </div>
 
-          {hf && fuIdx < questions.length && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('reflect.voiceShort')} message={voiceMsg} onMic={askFollowUp} onDone={voice.finish} />}
+          {fuIdx < questions.length && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('reflect.voiceShort')} message={voiceMsg} onMic={askFollowUp} onDone={voice.finish} />}
           {fuIdx < questions.length ? (
             <div className="flex flex-col gap-3">
               <textarea value={fuText} onChange={(e) => setFuText(e.target.value)} rows={2} placeholder={t('reflect.answerPlaceholder')} aria-label={t('reflect.answerPlaceholder')}
                 className="w-full rounded-2xl border-[1.5px] border-line-strong bg-surface p-3.5 text-lg text-ink outline-none focus:border-primary" />
               <div className="flex items-center gap-3">
                 <Button className="flex-1" size="lg" onClick={() => nextQuestion(true)}><SkipForward size={20} aria-hidden />{t('c.skip')}</Button>
-                <RecordButton size={84} active={fuRec.state === 'recording' || voice.phase === 'listening'} label={t('reflect.answerVoice')}
-                  onClick={hf ? () => (voice.phase === 'listening' ? voice.finish() : askFollowUp()) : onFollowUpMic}
-                  icon={fuBusy ? <Loader2 className="animate-spin" size={30} /> : fuRec.state === 'recording' ? <Square size={28} fill="currentColor" /> : undefined} />
+                <RecordButton size={84} active={voice.phase === 'listening'} label={t('reflect.answerVoice')}
+                  onClick={() => (voice.phase === 'listening' ? voice.finish() : askFollowUp())}
+                  icon={voice.phase === 'thinking' ? <Loader2 className="animate-spin" size={30} /> : voice.phase === 'listening' ? <Square size={28} fill="currentColor" /> : undefined} />
                 <Button className="flex-1" size="lg" variant="dark" disabled={!fuText.trim()} onClick={() => nextQuestion(false)}>{t('c.next')}</Button>
               </div>
             </div>
@@ -481,7 +455,7 @@ export function RecordFlow() {
             ))}
             <div className="rounded-2xl bg-soft px-3.5 py-3"><Label>{t('review.summary')}</Label><p className="m-0 mt-1 text-base text-body">{summarize(text)}</p></div>
           </Card>
-          {hf && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('review.voiceShort')} message={voiceMsg} onMic={askSave} onDone={voice.finish} />}
+          <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('review.voiceShort')} message={voiceMsg} onMic={askSave} onDone={voice.finish} />
           <div className="flex-1" />
           <div className="flex flex-col gap-3">
             <Button variant="primary" size="lg" onClick={save}><Check aria-hidden />{t('review.saveMemory')}</Button>

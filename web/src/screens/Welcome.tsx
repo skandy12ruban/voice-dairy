@@ -52,25 +52,31 @@ export function Welcome() {
 
   useEffect(() => () => { convo.current++; stopSpeaking(); }, []);
 
-  /** Spoken setup: "I heard Tamil. Continue in Tamil?" -> yes / English -> start recording. No taps needed. */
+  /** Spoken setup: says "I heard Tamil. Continue in Tamil?" — the person taps the mic to answer, or taps a language. */
   async function converse(code: string) {
     const id = ++convo.current;
     const alive = () => convo.current === id;
     const talk = async (text: string, l: string) => { if (alive() && getState().settings.readAloud) await speak(text, l); return alive(); };
     let ui = UI_LANGS.includes(code) ? code : 'en';
     if (code !== 'en' && UI_LANGS.includes(code)) {
-      if (!(await talk(translate(ui, 'welcome.askContinue', { lang: langInfo(code).native }), ui))) return;
-      const heardReply = await voice.listen([code, 'en'], { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 });
-      if (heardReply === undefined || !alive()) return;
-      const intent = intentOf(heardReply?.text, ['english', 'no', 'yes', 'native']);
-      if (intent === 'english' || intent === 'no') ui = 'en';
-      setUiPick(ui);
-      updateSettings({ appLang: ui });
+      await talk(translate(ui, 'welcome.askContinue', { lang: langInfo(code).native }), ui);
     } else if (code !== 'en') {
-      if (!(await talk(translate('en', 'welcome.needsKey', { lang: langInfo(code).english }), 'en'))) return;
+      await talk(translate('en', 'welcome.needsKey', { lang: langInfo(code).english }), 'en');
     }
-    if (!(await talk(translate(ui, 'welcome.letsBegin'), ui))) return;
-    begin('/record?auto=1');
+  }
+
+  /** After a tap: hear "yes" / "English" and set the app language. Recording still waits for Start Recording. */
+  async function answerContinue() {
+    if (!heard) return;
+    stopSpeaking();
+    const reply = await voice.listen([heard, 'en'], { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 });
+    if (reply === undefined) return;
+    const intent = intentOf(reply?.text, ['english', 'no', 'yes', 'native']);
+    if (!intent) return;
+    const ui = intent === 'english' || intent === 'no' ? 'en' : heard;
+    setUiPick(ui);
+    updateSettings({ appLang: ui });
+    if (getState().settings.readAloud) speak(translate(ui, 'welcome.letsBegin'), ui);
   }
 
   function stopConversation() { convo.current++; voice.cancel(); stopSpeaking(); }
@@ -142,8 +148,8 @@ export function Welcome() {
           </div>
         )}
 
-        {phase === 'detected' && voice.phase !== 'idle' && (
-          <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('welcome.askContinue', { lang: native?.native ?? '' })} message={null} onMic={() => {}} onDone={voice.finish} />
+        {phase === 'detected' && heard && heard !== 'en' && UI_LANGS.includes(heard) && (
+          <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('welcome.askContinue', { lang: native?.native ?? '' })} message={null} onMic={answerContinue} onDone={voice.finish} />
         )}
         {phase === 'detected' && (
           <div className="flex flex-col gap-2">
