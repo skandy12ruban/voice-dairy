@@ -1,0 +1,75 @@
+import type { ReactNode } from 'react';
+import { BookOpen, House, MessageCircle, Mic } from 'lucide-react';
+import { useT } from '../i18n';
+import { useAppState } from '../lib/store';
+import { navigate } from '../lib/router';
+
+type Tab = 'home' | 'memories' | 'ask';
+
+export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode }) {
+  const { t } = useT();
+  const { settings } = useAppState();
+  const items: { id: Tab; label: string; icon: ReactNode; href: string }[] = [
+    { id: 'home', label: t('nav.home'), icon: <House aria-hidden />, href: '/home' },
+    { id: 'memories', label: t('nav.memories'), icon: <BookOpen aria-hidden />, href: '/memories' },
+    { id: 'ask', label: t('nav.askLong'), icon: <MessageCircle aria-hidden />, href: '/ask' },
+  ];
+  const initial = (settings.userName || '·').slice(0, 1).toUpperCase();
+
+  return (
+    <div className="min-h-dvh lg:flex">
+      {/* Desktop sidebar */}
+      <aside className="sticky top-0 hidden h-dvh w-[250px] shrink-0 flex-col gap-6 border-r border-line bg-surface px-5 py-7 lg:flex">
+        <div className="flex items-center gap-2.5">
+          <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-on-primary"><Mic size={22} aria-hidden /></span>
+          <span className="text-xl font-bold">{t('app.name')}</span>
+        </div>
+        <button onClick={() => navigate('/record?auto=1')}
+          className="flex min-h-14 items-center justify-center gap-2.5 rounded-[18px] bg-primary text-lg font-bold text-on-primary hover:bg-primary-hover cursor-pointer">
+          <Mic aria-hidden /> {t('nav.record')}
+        </button>
+        <nav aria-label="Main" className="flex flex-col gap-1">
+          {items.map((it) => (
+            <a key={it.id} href={`#${it.href}`} aria-current={tab === it.id ? 'page' : undefined}
+              className={`flex min-h-13 items-center gap-3 rounded-[14px] px-3.5 text-[1.0625rem] no-underline ${tab === it.id ? 'bg-lav-soft font-bold text-lav-ink' : 'font-semibold text-body hover:bg-soft'}`}>
+              {it.icon}{it.label}
+            </a>
+          ))}
+        </nav>
+        <div className="flex-1" />
+        <a href="#/settings" className="flex min-h-14 items-center gap-3 rounded-[14px] px-2.5 text-ink no-underline hover:bg-soft">
+          <span className="flex size-10 items-center justify-center rounded-full bg-lav font-bold text-lav-ink">{initial}</span>
+          <span className="flex flex-col"><span className="font-semibold">{settings.userName || t('nav.settings')}</span>
+            {settings.userName && <span className="text-sm text-muted">{t('nav.settings')}</span>}</span>
+        </a>
+      </aside>
+
+      <main className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
+
+      {/* Mobile bottom nav */}
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid h-[88px] grid-cols-4 items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
+        <NavLink active={tab === 'home'} href="/home" icon={items[0].icon} label={t('nav.home')} />
+        <a href="#/record?auto=1" className="flex flex-col items-center gap-1 text-[0.8125rem] font-semibold text-ink no-underline">
+          <span className="-mt-7 flex size-[60px] items-center justify-center rounded-full bg-primary text-on-primary shadow-[0_0_0_5px_var(--color-ivory)]"><Mic size={28} aria-hidden /></span>
+          {t('nav.record')}
+        </a>
+        <NavLink active={tab === 'memories'} href="/memories" icon={items[1].icon} label={t('nav.memories')} />
+        <NavLink active={tab === 'ask'} href="/ask" icon={items[2].icon} label={t('nav.ask')} />
+      </nav>
+    </div>
+  );
+}
+
+function NavLink({ active, href, icon, label }: { active: boolean; href: string; icon: ReactNode; label: string }) {
+  return (
+    <a href={`#${href}`} aria-current={active ? 'page' : undefined}
+      className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[0.8125rem] no-underline ${active ? 'font-bold text-primary' : 'font-semibold text-muted'}`}>
+      {icon}{label}
+    </a>
+  );
+}
+
+/** Page container: narrow column on phones, roomy on desktop. */
+export const Page = ({ children, wide }: { children: ReactNode; wide?: boolean }) => (
+  <div className={`mx-auto flex w-full flex-col gap-5 px-5 pt-12 sm:px-8 lg:pt-10 ${wide ? 'max-w-[1180px]' : 'max-w-[760px]'}`}>{children}</div>
+);

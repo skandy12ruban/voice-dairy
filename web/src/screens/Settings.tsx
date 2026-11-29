@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react';
+import { ChevronLeft, ShieldCheck } from 'lucide-react';
+import { type Key, useT } from '../i18n';
+import { Button, Card, ConfirmSheet, IconButton, Label, toast } from '../components/ui';
+import { LANGUAGES, UI_LANGS } from '../lib/languages';
+import { navigate } from '../lib/router';
+import { deleteAll, removeSamples, resetSamples, updateSettings, useAppState } from '../lib/store';
+import { engineStatus } from '../lib/transcribe';
+import { download, memoryToText } from './MemoryDetail';
+
+function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string; style?: string }[]; onChange: (v: T) => void; label: string }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }}>
+      {options.map((o) => (
+        <button key={o.v} role="radio" aria-checked={value === o.v} onClick={() => onChange(o.v)}
+          className={`min-h-13 rounded-[14px] font-semibold cursor-pointer ${o.style ?? 'text-base'} ${value === o.v ? 'border-[2.5px] border-primary bg-lav-soft font-bold' : 'border-[1.5px] border-line-strong bg-surface'}`}>{o.label}</button>
+      ))}
+    </div>
+  );
+}
+
+export function Settings() {
+  const { t } = useT();
+  const { settings, memories } = useAppState();
+  const [engine, setEngine] = useState<'wispr' | 'local' | 'offline' | null>(null);
+  const [storage, setStorage] = useState<string | null>(null);
+  const [confirmAll, setConfirmAll] = useState(false);
+
+  useEffect(() => {
+    engineStatus().then(setEngine);
+    navigator.storage?.estimate?.().then((e) => e.usage != null && setStorage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`)).catch(() => {});
+  }, []);
+
+  const weekAgo = Date.now() - 7 * 864e5;
+  const savedThisWeek = memories.filter((m) => !m.isSample && +new Date(m.createdAt) > weekAgo).length;
+  const rated = settings.helpfulYes + settings.helpfulNo;
+  const real = memories.filter((m) => !m.isSample);
+
+  return (
+    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-10 pb-10 sm:px-8">
+      <div className="flex items-center gap-3">
+        <IconButton label={t('c.back')} onClick={() => navigate('/home')}><ChevronLeft aria-hidden /></IconButton>
+        <h1 className="m-0 text-[1.625rem] font-bold">{t('set.title')}</h1>
+      </div>
+
+      <Card className="flex flex-col gap-3 p-4">
+        <label className="flex flex-col gap-2"><Label>{t('set.name')}</Label>
+          <input value={settings.userName} onChange={(e) => updateSettings({ userName: e.target.value.slice(0, 40) })}
+            className="min-h-13 rounded-[14px] border-[1.5px] border-line-strong bg-surface px-4 text-lg text-ink outline-none focus:border-primary" />
+        </label>
+      </Card>
+
+      <Card className="flex flex-col gap-4 p-4">
+        <label className="flex flex-col gap-2"><Label>{t('set.speechLang')}</Label>
+          <select value={settings.speechLang} onChange={(e) => updateSettings({ speechLang: e.target.value })}
+            className="min-h-13 rounded-[14px] border-[1.5px] border-line-strong bg-surface px-3 text-lg text-ink">
+            {LANGUAGES.map((l) => <option key={l.code} value={l.code}>{l.native}{l.native !== l.english ? ` · ${l.english}` : ''}</option>)}
+          </select>
+        </label>
+        <div className="flex flex-col gap-2"><Label>{t('set.appLang')}</Label>
+          <Seg label={t('set.appLang')} value={settings.appLang} onChange={(v) => updateSettings({ appLang: v })}
+            options={UI_LANGS.map((c) => ({ v: c, label: LANGUAGES.find((l) => l.code === c)!.native }))} />
+          <p className="m-0 text-sm text-muted">{t('set.uiLangNote')}</p>
+        </div>
+        <div className="flex flex-col gap-2"><Label>{t('set.textSize')}</Label>
+          <Seg label={t('set.textSize')} value={settings.textSize} onChange={(v) => updateSettings({ textSize: v })}
+            options={[{ v: 'md', label: 'Aa', style: 'text-base' }, { v: 'lg', label: 'Aa', style: 'text-xl' }, { v: 'xl', label: 'Aa', style: 'text-2xl' }]} />
+        </div>
+        <div className="flex flex-col gap-2"><Label>{t('set.theme')}</Label>
+          <Seg label={t('set.theme')} value={settings.theme} onChange={(v) => updateSettings({ theme: v })}
+            options={[{ v: 'light', label: t('set.light') }, { v: 'dark', label: t('set.dark') }]} />
+        </div>
+        <label className="flex min-h-12 items-center justify-between gap-3">
+          <span className="text-[1.0625rem] font-medium">{t('set.readAloud')}</span>
+          <input type="checkbox" checked={settings.readAloud} onChange={(e) => updateSettings({ readAloud: e.target.checked })} className="size-6 accent-[var(--color-primary)]" />
+        </label>
+      </Card>
+
+      <Card className="flex flex-col gap-1.5 p-4">
+        <Label>{t('set.engine')}</Label>
+        <span className="text-base font-semibold">{engine ? t(`set.engine.${engine}` as Key) : '…'}</span>
+        <span className="text-[0.9375rem] text-muted">{t('set.wisprNote')}</span>
+      </Card>
+
+      <section className="flex flex-col gap-2 rounded-[20px] bg-sage p-4 text-sage-ink">
+        <span className="flex items-center gap-2 text-[1.0625rem] font-bold"><ShieldCheck size={20} aria-hidden />{t('set.privacyTitle')}</span>
+        <p className="m-0 text-[0.9375rem]">{t('set.privacy1')}</p>
+        <p className="m-0 text-[0.9375rem]">{t('set.privacy2')}</p>
+        <p className="m-0 text-[0.9375rem]">{t('set.privacy3')}</p>
+      </section>
+
+      <Card className="flex flex-col gap-2 p-4">
+        <Label>{t('set.usage')}</Label>
+        <Row k={t('set.usageMemories')} v={savedThisWeek} />
+        <Row k={t('set.usageAsked')} v={settings.asked} />
+        <Row k={t('set.usageHelpful')} v={rated ? `${Math.round((settings.helpfulYes / rated) * 100)}%` : '–'} />
+        {storage && <Row k={t('set.storage')} v={storage} />}
+      </Card>
+
+      <Card className="flex flex-col gap-2.5 p-4">
+        <Label>{t('set.data')}</Label>
+        <div className="grid grid-cols-2 gap-2.5">
+          <Button onClick={() => download('voice-diary.json', new Blob([JSON.stringify({ memories, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }))}>{t('set.exportJson')}</Button>
+          <Button onClick={() => download('voice-diary.txt', new Blob([real.concat(memories.filter((m) => m.isSample)).map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' }))}>{t('set.exportTxt')}</Button>
+          <Button onClick={() => { resetSamples(); toast(t('c.done')); }}>{t('set.resetSamples')}</Button>
+          <Button onClick={() => { removeSamples(); toast(t('c.done')); }}>{t('set.removeSamples')}</Button>
+        </div>
+        <Button variant="danger" onClick={() => setConfirmAll(true)}>{t('set.deleteAll')}</Button>
+      </Card>
+
+      <ConfirmSheet open={confirmAll} title={t('set.deleteAllTitle')} body={t('set.deleteAllBody')} confirmLabel={t('c.delete')}
+        onCancel={() => setConfirmAll(false)} onConfirm={async () => { await deleteAll(); setConfirmAll(false); toast(t('c.done')); }} />
+    </div>
+  );
+}
+
+const Row = ({ k, v }: { k: string; v: string | number }) => (
+  <div className="flex items-center justify-between gap-3 border-b border-line py-2 last:border-0"><span className="text-base">{k}</span><span className="font-bold tabular-nums">{v}</span></div>
+);

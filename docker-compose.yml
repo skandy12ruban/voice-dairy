@@ -1,0 +1,12 @@
+services:
+  web:
+    build: ./web
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+  api:
+    build: ./api
+    env_file:
+      - path: .env
+        required: false

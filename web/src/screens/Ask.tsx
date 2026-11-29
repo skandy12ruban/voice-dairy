@@ -1,0 +1,130 @@
+import { useEffect, useRef, useState } from 'react';
+import { ChevronRight, Loader2, Square, Volume2 } from 'lucide-react';
+import { type Key, useT } from '../i18n';
+import { Page } from '../components/Layout';
+import { RecordButton, toast } from '../components/ui';
+import { candidates } from '../lib/languages';
+import { answer } from '../lib/memoryAI';
+import { useRecorder } from '../lib/recorder';
+import { getState, updateSettings, useAppState } from '../lib/store';
+import { transcribeBlob } from '../lib/transcribe';
+import { speak } from '../lib/tts';
+import type { Memory } from '../lib/types';
+
+type Turn = { id: number; question: string; text: string; matches: Memory[]; rated?: boolean };
+
+export function Ask() {
+  const { t, lang } = useT();
+  const { memories, settings } = useAppState();
+  const rec = useRecorder();
+  const [turns, setTurns] = useState<Turn[]>([]);
+  const [input, setInput] = useState('');
+  const [busy, setBusy] = useState(false);
+  const endRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
+  useEffect(() => { if (rec.error) toast(t('p.denied')); }, [rec.error, t]);
+
+  function ask(question: string) {
+    const q = question.trim();
+    if (!q) return;
+    const res = answer(q, memories);
+    const n = res.matches.length;
+    const what = [res.emotion && t(`emo.${res.emotion}` as Key).toLowerCase(), n === 1 ? t('ask.memory') : t('ask.memories')].filter(Boolean).join(' ');
+    const when = res.range ? t(`range.${res.range.key}` as Key) : '';
+    const text = n ? `${t('ask.found', { n, what, when }).replace(/\s+\./, '.').replace(/\s+/g, ' ')} ${t('ask.which')}` : t('ask.none');
+    setTurns((ts) => [...ts, { id: Date.now(), question: q, text, matches: res.matches.slice(0, 6) }]);
+    updateSettings({ asked: getState().settings.asked + 1 });
+    if (settings.readAloud) speak(n ? `${text} ${res.matches.slice(0, 3).map((m) => m.ai.title).join(', ')}` : text, lang);
+    setInput('');
+  }
+
+  async function onMic() {
+    if (rec.state === 'recording' || rec.state === 'paused') {
+      const res = await rec.stop();
+      if (!res) return;
+      setBusy(true);
+      try {
+        const r = await transcribeBlob(res.blob, candidates(settings.speechLang));
+        if (r.silent || !r.text.trim()) toast(t('p.silence'));
+        else ask(r.text);
+      } catch { toast(t('p.network')); }
+      setBusy(false);
+    } else await rec.start();
+  }
+
+  function rate(id: number, yes: boolean) {
+    const s = getState().settings;
+    updateSettings(yes ? { helpfulYes: s.helpfulYes + 1 } : { helpfulNo: s.helpfulNo + 1 });
+    setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, rated: true } : x)));
+  }
+
+  const recording = rec.state === 'recording';
+
+  return (
+    <Page>
+      <div>
+        <h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('nav.askLong')}</h1>
+        <p className="m-0 text-base text-muted lg:text-lg">{t('ask.subtitle')}</p>
+      </div>
+
+      <div className="flex flex-col gap-4" aria-live="polite">
+        {turns.map((turn) => (
+          <div key={turn.id} className="flex flex-col gap-3">
+            <div className="max-w-[85%] self-end rounded-[20px_20px_6px_20px] bg-primary px-4 py-3.5 text-lg text-on-primary">{turn.question}</div>
+            <div className="flex flex-col gap-3 rounded-[20px_20px_20px_6px] border border-line bg-surface p-4">
+              <span className="text-lg leading-snug">{turn.text}</span>
+              {turn.matches.length > 0 && (
+                <div className="grid gap-2.5 sm:grid-cols-2">
+                  {turn.matches.map((m) => (
+                    <a key={m.id} href={`#/memory/${m.id}`} className="flex min-h-[60px] items-center gap-3 rounded-[14px] bg-soft px-3 py-2 text-ink no-underline hover:bg-line">
+                      <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-peach text-xs leading-tight font-bold text-peach-ink">
+                        {new Date(m.memoryDate).toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', { day: 'numeric', month: 'short' })}
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-base font-bold">{m.ai.title}</span>
+                        <span className="truncate text-sm text-muted">{m.ai.emotions.map((e) => t(`emo.${e}` as Key)).join(', ')}{m.ai.category && ` · ${t(`cat.${m.ai.category}` as Key)}`}</span>
+                      </span>
+                      <ChevronRight size={20} className="shrink-0 text-muted" aria-hidden />
+                    </a>
+                  ))}
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <button onClick={() => speak(turn.text, lang)} className="flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-3 text-sm font-semibold cursor-pointer">
+                  <Volume2 size={16} aria-hidden />{t('c.readAloud')}</button>
+                <span className="flex-1" />
+                {turn.rated ? <span className="text-sm text-muted">{t('ask.thanks')}</span> : (
+                  <>
+                    <span className="text-sm text-muted">{t('ask.helpful')}</span>
+                    <button onClick={() => rate(turn.id, true)} className="h-10 rounded-full border-[1.5px] border-line-strong px-3.5 text-sm font-semibold cursor-pointer">{t('c.yes')}</button>
+                    <button onClick={() => rate(turn.id, false)} className="h-10 rounded-full border-[1.5px] border-line-strong px-3.5 text-sm font-semibold cursor-pointer">{t('c.no')}</button>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        ))}
+        {busy && <p className="m-0 flex items-center gap-2 text-muted"><Loader2 className="animate-spin" size={18} />{t('ask.thinking')}</p>}
+        <div ref={endRef} />
+      </div>
+
+      {turns.length === 0 && (
+        <div className="flex flex-wrap gap-2">
+          {(['ask.s0', 'ask.s1', 'ask.s2'] as Key[]).map((k, i) => (
+            <button key={k} onClick={() => ask(t(k))}
+              className={`min-h-11 rounded-full px-4 py-2 text-left text-[0.9375rem] font-semibold cursor-pointer ${['bg-peach text-peach-ink', 'bg-blue text-blue-ink', 'bg-sage text-sage-ink'][i]}`}>{t(k)}</button>
+          ))}
+        </div>
+      )}
+
+      <form onSubmit={(e) => { e.preventDefault(); ask(input); }}
+        className="sticky bottom-[100px] flex items-center gap-2.5 rounded-[24px] bg-ivory py-2 lg:bottom-4">
+        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={recording ? t('ask.listening') : t('ask.placeholder')} aria-label={t('ask.placeholder')}
+          className="min-h-[60px] min-w-0 flex-1 rounded-[20px] border-[1.5px] border-line-strong bg-surface px-4 text-[1.0625rem] text-ink outline-none focus:border-primary" />
+        <RecordButton size={60} active={recording} label={recording ? t('rec.stop') : t('ask.placeholder')} onClick={onMic}
+          icon={busy ? <Loader2 className="animate-spin" size={24} /> : recording ? <Square size={22} fill="currentColor" /> : undefined} />
+      </form>
+    </Page>
+  );
+}

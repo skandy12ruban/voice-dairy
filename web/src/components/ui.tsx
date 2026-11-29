@@ -1,0 +1,163 @@
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useState } from 'react';
+import { Mic } from 'lucide-react';
+import { useT } from '../i18n';
+
+type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'dark' | 'ghost'; size?: 'lg' | 'md' | 'sm' };
+
+const VARIANTS = {
+  primary: 'bg-primary text-on-primary hover:bg-primary-hover border-0',
+  secondary: 'bg-surface text-ink border-[1.5px] border-line-strong hover:bg-soft',
+  danger: 'bg-surface text-danger border-[1.5px] border-danger-line hover:bg-soft',
+  dark: 'bg-ink text-ivory border-0 hover:opacity-90',
+  ghost: 'bg-transparent text-primary border-0 hover:bg-lav-soft',
+};
+const SIZES = { lg: 'min-h-16 px-6 text-xl rounded-[20px]', md: 'min-h-14 px-5 text-[1.0625rem] rounded-[18px]', sm: 'min-h-11 px-4 text-[0.9375rem] rounded-full' };
+
+export function Button({ variant = 'secondary', size = 'md', className = '', ...p }: BtnProps) {
+  return (
+    <button
+      {...p}
+      className={`inline-flex items-center justify-center gap-2.5 font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+    />
+  );
+}
+
+export function IconButton({ label, children, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button {...p} aria-label={label} title={label}
+      className={`inline-flex size-12 shrink-0 items-center justify-center rounded-full border-[1.5px] border-line-strong bg-surface text-ink hover:bg-soft cursor-pointer ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+const EMO_STYLE: Record<string, string> = {
+  happy: 'bg-peach text-peach-ink', excited: 'bg-peach text-peach-ink', proud: 'bg-lav text-lav-ink', grateful: 'bg-lav text-lav-ink',
+  calm: 'bg-sage text-sage-ink', nostalgic: 'bg-rose text-rose-ink', sad: 'bg-blue text-blue-ink', anxious: 'bg-blue text-blue-ink',
+  tired: 'bg-sand text-sand-ink', frustrated: 'bg-rose text-rose-ink',
+};
+
+export function EmotionChip({ emotion, size = 'md' }: { emotion: string; size?: 'sm' | 'md' }) {
+  const { t } = useT();
+  return (
+    <span className={`inline-flex items-center rounded-full font-semibold ${size === 'sm' ? 'h-7 px-2.5 text-sm' : 'h-9 px-3.5 text-[0.9375rem]'} ${EMO_STYLE[emotion] ?? 'bg-sand text-sand-ink'}`}>
+      {t(`emo.${emotion}` as never)}
+    </span>
+  );
+}
+
+export function Chip({ children, tone = 'blue', dashed }: { children: ReactNode; tone?: 'blue' | 'sand' | 'lav'; dashed?: boolean }) {
+  const tones = { blue: 'bg-blue text-blue-ink', sand: 'bg-sand text-sand-ink', lav: 'bg-lav text-lav-ink' };
+  return (
+    <span className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.9375rem] font-semibold ${dashed ? 'border-[1.5px] border-dashed border-line-strong text-muted font-medium' : tones[tone]}`}>
+      {children}
+    </span>
+  );
+}
+
+export function SampleBadge() {
+  const { t } = useT();
+  return <span className="rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-sand-ink">{t('c.sample')}</span>;
+}
+
+export const Label = ({ children }: { children: ReactNode }) => (
+  <span className="block text-[0.8125rem] font-bold uppercase tracking-[0.06em] text-muted">{children}</span>
+);
+
+export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
+  <div className={`rounded-[22px] border border-line bg-surface ${className}`}>{children}</div>
+);
+
+/** The big lavender record button used on Home, Recording and Ask. */
+export function RecordButton({ size = 112, label, onClick, active, icon }: { size?: number; label: string; onClick?: () => void; active?: boolean; icon?: ReactNode }) {
+  return (
+    <span className="relative inline-flex" style={{ width: size, height: size }}>
+      {active && <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden />}
+      <button onClick={onClick} aria-label={label} title={label}
+        className="relative inline-flex size-full items-center justify-center rounded-full text-white shadow-[0_0_0_10px_var(--color-lav-soft),0_12px_28px_rgba(75,63,143,0.28)] cursor-pointer"
+        style={{ background: 'radial-gradient(circle at 35% 30%, #7A6FC4, #4B3F8F 70%)' }}>
+        {icon ?? <Mic size={size * 0.38} strokeWidth={2} aria-hidden />}
+      </button>
+    </span>
+  );
+}
+
+export function Waveform({ levels, color = 'var(--color-primary)', height = 56 }: { levels: number[]; color?: string; height?: number }) {
+  return (
+    <div aria-hidden className="flex items-center justify-center gap-1" style={{ height }}>
+      {levels.map((l, i) => (
+        <span key={i} className="w-[5px] rounded-full transition-[height] duration-100" style={{ height: Math.max(6, l * height), background: color }} />
+      ))}
+    </div>
+  );
+}
+
+// ---------- Toast ----------
+let pushToast: (msg: string) => void = () => {};
+export const toast = (msg: string) => pushToast(msg);
+
+export function Toaster() {
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    let timer: number;
+    pushToast = (m) => { setMsg(m); clearTimeout(timer); timer = window.setTimeout(() => setMsg(null), 3000); };
+    return () => clearTimeout(timer);
+  }, []);
+  return (
+    <div role="status" aria-live="polite" className="pointer-events-none fixed inset-x-0 bottom-28 z-50 flex justify-center px-4 lg:bottom-8">
+      {msg && <div className="fade-up rounded-2xl bg-ink px-5 py-3 text-base font-semibold text-ivory shadow-lg">{msg}</div>}
+    </div>
+  );
+}
+
+// ---------- Sheet (bottom sheet on mobile, dialog on desktop) ----------
+export function Sheet({ open, onClose, children, label }: { open: boolean; onClose?: () => void; children: ReactNode; label: string }) {
+  useEffect(() => {
+    if (!open || !onClose) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
+      <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}
+        className="fade-up w-full max-w-md rounded-t-[28px] bg-surface p-6 pb-8 sm:rounded-[28px] max-h-[90vh] overflow-y-auto">
+        {children}
+      </div>
+    </div>
+  );
+}
+
+export function ProblemSheet({ open, icon, title, body, actions, onClose }: { open: boolean; icon: ReactNode; title: string; body: string; actions: ReactNode; onClose?: () => void }) {
+  return (
+    <Sheet open={open} onClose={onClose} label={title}>
+      <div className="flex flex-col gap-3.5">
+        <div className="flex size-14 items-center justify-center rounded-[18px] bg-sand text-sand-ink">{icon}</div>
+        <h2 className="m-0 text-[1.375rem] font-bold">{title}</h2>
+        <p className="m-0 text-lg leading-relaxed">{body}</p>
+        <div className="mt-2 flex flex-col gap-3">{actions}</div>
+      </div>
+    </Sheet>
+  );
+}
+
+export function ConfirmSheet({ open, title, body, confirmLabel, onConfirm, onCancel }: { open: boolean; title: string; body: string; confirmLabel: string; onConfirm: () => void; onCancel: () => void }) {
+  const { t } = useT();
+  return (
+    <Sheet open={open} onClose={onCancel} label={title}>
+      <h2 className="m-0 text-[1.375rem] font-bold">{title}</h2>
+      <p className="mt-2 mb-6 text-lg text-body">{body}</p>
+      <div className="grid grid-cols-2 gap-3">
+        <Button onClick={onCancel}>{t('c.cancel')}</Button>
+        <Button variant="danger" onClick={onConfirm}>{confirmLabel}</Button>
+      </div>
+    </Sheet>
+  );
+}
+
+export const fmtDuration = (s?: number) => {
+  if (s == null) return '';
+  const n = Math.round(s);
+  return `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`;
+};

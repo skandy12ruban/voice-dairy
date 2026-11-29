@@ -1,0 +1,39 @@
+import type { TranscribeResult } from './types';
+import { blobToWav16kBase64 } from './wav';
+
+export class TranscribeError extends Error {
+  constructor(public kind: 'network' | 'audio' | 'server', message: string) {
+    super(message);
+  }
+}
+
+export async function transcribeBlob(blob: Blob, languages: string[]): Promise<TranscribeResult> {
+  let audio: string;
+  try {
+    audio = await blobToWav16kBase64(blob);
+  } catch {
+    throw new TranscribeError('audio', 'Could not read the recording');
+  }
+  let res: Response;
+  try {
+    res = await fetch('/api/transcribe', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ audio, languages }),
+    });
+  } catch {
+    throw new TranscribeError('network', 'Could not reach the server');
+  }
+  if (res.status === 400) throw new TranscribeError('audio', await res.text());
+  if (!res.ok) throw new TranscribeError(res.status >= 502 ? 'network' : 'server', `Server error ${res.status}`);
+  return res.json();
+}
+
+export async function engineStatus(): Promise<'wispr' | 'local' | 'offline'> {
+  try {
+    const r = await fetch('/api/health');
+    return r.ok ? (await r.json()).engine : 'offline';
+  } catch {
+    return 'offline';
+  }
+}
