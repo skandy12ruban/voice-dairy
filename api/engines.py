@@ -82,7 +82,8 @@ def transcribe_local(samples: np.ndarray, candidates: list[str]) -> dict:
     _, _, all_probs = model.detect_language(samples)
     allowed = [(lang, p) for lang, p in all_probs if lang in candidates]
     lang, prob = max(allowed, key=lambda x: x[1]) if allowed else all_probs[0]
-    segments, _ = model.transcribe(samples, language=lang, word_timestamps=True, beam_size=5, condition_on_previous_text=False)
+    # vad_filter drops non-speech audio, so Whisper can't "hear" words in silence or room noise.
+    segments, _ = model.transcribe(samples, language=lang, word_timestamps=True, beam_size=5, condition_on_previous_text=False, vad_filter=True)
     segments = list(segments)
     words = [{"w": w.word.strip(), "p": round(w.probability, 3)} for s in segments for w in (s.words or []) if w.word.strip()]
     text = " ".join(s.text.strip() for s in segments).strip()
