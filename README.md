@@ -29,9 +29,10 @@ Open **http://localhost:3000** in **Chrome or Edge**. Use `localhost`, not a LAN
 | Understand + ReflectBack | **Google Gemini** (when `GEMINI_API_KEY` is set) extracts the title, feelings, category, people and **the place it happened** from the confirmed text, plus 2 follow-up questions; without a key, on-device rules do it. Anything not mentioned shows **"Not mentioned"**, so nothing is guessed. Up to 2 follow-up questions; answer by voice or text, or skip. |
 | Review & save | The full memory, saved **only** when you tap *Save memory*. |
 | Memories | Timeline with search and filters, a calendar with streaks, and a 30-day feelings chart. |
-| Ask Your Past | Ask by voice or text in English, Tamil or Tanglish (e.g. *போன மாசம்*). The app understands time ranges, feelings, people and words, and answers only from saved memories. If nothing matches, it says so. |
+| Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from the same on-device search, which understands The app understands time ranges, feelings, people and words, and answers only from saved memories. If nothing matches, it says so. |
 | Details | Audio player with 0.75–2× speed, read aloud, edit (the original transcript is kept), add more later, export text, download audio, delete the recording or the whole memory. |
 | Voice problems | Silence, noise, no connection, microphone blocked, unsupported browser and unfinished drafts each get a clear message, a retry, and a "type instead" option. Recordings are kept as drafts until you save or discard. |
+| Read-aloud voice | **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; common prompts are pre-generated and cached. There's no system-voice fallback: without `HF_TOKEN`, replies are shown as text only. |
 | Accessibility | 18px base text, Normal / Large / Extra-large text sizes, tap targets of 56px or more, high contrast, dark theme, read-aloud prompts, keyboard and screen-reader labels. |
 
 ## How speech works
@@ -53,6 +54,13 @@ Browser ── MediaRecorder (webm) ─► converted to 16 kHz WAV in the browse
 - **Gemini (optional):** `POST /api/analyze` sends only the confirmed text (never audio) to Gemini with a fixed JSON schema. If a model is overloaded it tries `gemini-3.5-flash-lite` → `gemini-2.5-flash` → `gemini-3.8-flash`; if all fail, on-device rules are used.
 - Every text box also works with the **Wispr Flow desktop app**: you can dictate into it.
 
+## Voice: DhVaani-0.5
+
+- The official model [ARTPARK-IISc/DhVaani-0.5](https://huggingface.co/ARTPARK-IISc/DhVaani-0.5) is **gated** and licensed **CC-BY-NC-4.0**. Accept its terms on Hugging Face, then put a read token in `.env` as `HF_TOKEN`. On first start, the `tts` service downloads it (about 500 MB) into the `tts-models` volume.
+- Reference voice: the repo's own `samples/tamil.wav` (zero-shot voice cloning). Nothing from the gated repo is committed here.
+- Speed on a laptop CPU, 8 flow-matching steps: the first sentence starts in about 5–6 s, later sentences stream as they play, and cached phrases are instant.
+- Without `HF_TOKEN` (the default when you clone), the app works fully but shows replies as text instead of speaking them.
+
 ## Architecture
 
 ```
@@ -62,7 +70,8 @@ docker-compose.yml
 │       ├── screens/      Welcome, Home, RecordFlow (record → confirm → reflect → review), Memories, MemoryDetail, Ask, Settings
 │       ├── lib/          recorder, wav, transcribe, voiceChecks, memoryAI (on-device understanding + Ask Your Past), store, audioDb
 │       └── i18n/         en.json, ta.json
-└── api/   FastAPI + faster-whisper + httpx  (/api/health, /api/transcribe)
+├── api/   FastAPI + faster-whisper + httpx  (/api/health, /api/transcribe, /api/analyze, /api/answer)
+└── tts/   FastAPI + DhVaani-0.5 (PyTorch CPU)  (/api/tts/health, /api/tts/speak streamed NDJSON, /api/tts/prewarm)
 ```
 
 - Memories and settings are stored in **localStorage**; audio is stored in **IndexedDB**. Nothing is synced to a cloud.
