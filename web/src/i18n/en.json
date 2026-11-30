@@ -253,7 +253,7 @@
   "set.understanding": "Memory understanding",
   "set.understanding.gemini": "Google Gemini extracts feelings, place and people from your confirmed text.",
   "set.understanding.local": "Gemini key not set. Using on-device rules.",
-  "set.privacy4": "When a Gemini key is set, Google Gemini receives the confirmed text of a new memory, and for Ask Your Past your question plus short excerpts of your saved memories. Audio is never sent to Gemini.",
+  "set.privacy4": "When a Gemini key is set, Google Gemini receives the text of a new memory (to write English words in English letters, and to understand it after you confirm), and for Ask Your Past your question plus short excerpts of your saved memories. Audio is never sent to Gemini.",
   "set.startOver": "Start over as a new user",
   "set.startOverTitle": "Start over as a new user?",
   "set.startOverBody": "There are no accounts: everything lives on this device. Starting over deletes all memories, recordings and settings here, then shows the welcome screen.",

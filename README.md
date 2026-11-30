@@ -2,34 +2,62 @@
 
 **Make remembering your life as easy as living it.**
 
-Voice Diary is a voice-first personal memory companion for older adults, people who find typing hard, and Tamil / Tanglish / Indian English speakers. You speak a memory, check the text, answer up to two gentle follow-up questions (ReflectBack), and approve it. Later you can browse a timeline and calendar, or ask questions like *"What were my happiest moments last month?"*. The answers come only from memories you saved.
+Voice Diary is a voice-first memory companion for older adults, people who find typing hard, and anyone who speaks their own language mixed with English (Tamil + English, Hindi + English, and more). You speak a memory, check the text, answer up to two gentle follow-up questions, and save it. Later you can browse a timeline and calendar, or ask *"What were my happiest moments last month?"*. Answers come only from memories you saved.
 
-Built for the ScalerX × Wispr Flow hackathon.
+Built for **India Runs on Voice** (Scaler × Wispr Flow), **Everyday access** track.
 
-## Run it (one command, no keys)
+## Quick start
+
+**You need:** [Docker Desktop](https://www.docker.com/products/docker-desktop/) (running), about **5 GB** of free disk, internet for the first start, and **Chrome or Edge**.
 
 ```bash
+git clone https://github.com/skandy12ruban/voice-dairy.git
+cd voice-dairy
 docker compose up --build
 ```
 
-Open **http://localhost:3000** in **Chrome or Edge**. Use `localhost`, not a LAN IP: browsers only allow the microphone on `localhost` or HTTPS.
+1. Wait until the log shows the services are up. The **first start takes about 5–10 minutes**: it builds the images and downloads two models (speech recognition about 500 MB, read-aloud voice about 500 MB). Later starts take seconds.
+2. Open **http://localhost:3000** and allow the microphone when asked.
+3. Tap the mic, say a few words, and follow the spoken prompts.
 
-- The first build downloads the speech model (about 500 MB, `faster-whisper small`), so it takes a few minutes. After that it starts in seconds and works offline.
-- No `.env` is needed. Optional settings are in `.env.example`.
-- The app is a PWA. On Android Chrome, use "Add to Home screen" to install it.
+To stop: press `Ctrl+C`, or run `docker compose down`. Your diary is kept in the browser, so it's still there next time.
+
+### Optional: smarter understanding with Gemini
+
+It works without any keys. A free Gemini key gives better titles, follow-up questions and Ask Your Past answers:
+
+```bash
+cp .env.example .env
+# open .env and set GEMINI_API_KEY=... (get one at https://aistudio.google.com/apikey)
+docker compose up -d --force-recreate api
+```
+
+All settings are explained in [`.env.example`](.env.example).
+
+### If something goes wrong
+
+| Problem | Fix |
+|---|---|
+| Microphone doesn't work | Open the app at `http://localhost:3000`, not a network address like `192.168.x.x`: browsers only allow the mic on `localhost` or HTTPS. Check the browser's site permissions. |
+| Read-aloud is silent | The voice is still downloading on first start. Check `http://localhost:3000/api/tts/health`: wait until it says `ready`. |
+| Port 3000 is already in use | Stop the other app, or change `"3000:3000"` to `"3001:3000"` in `docker-compose.yml` and open `localhost:3001`. |
+| Old screens after an update | The app caches itself for offline use. Hard-refresh once (`Cmd+Shift+R` / `Ctrl+Shift+R`). |
+| Transcription is slow | Normal on a laptop CPU (a few seconds). Set `WHISPER_MODEL=base` in `.env` for faster, less accurate results. |
+
+On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS when not on `localhost`).
 
 ## What works
 
 | Step | What happens |
 |---|---|
-| Hands-free | On by default. Each step is read aloud and the app **listens for your answer**: recording stops by itself when you stop talking; Confirm, follow-ups and Save are answered by voice ("yes / aamaa / sari", "no / illa", "edit", "skip"). Buttons always work as a fallback. |
-| Welcome | Tap once and say a few words. The app **detects your language** (Tamil, English, Hindi, Telugu, Kannada, Malayalam, Bengali, Marathi) then **asks out loud** whether to continue in your language or English and listens for the answer. Tanglish speech is recognised as Tamil. Tamil and English interfaces are built in. You can also pick the language manually. |
+| Hands-free | On by default. Each step is read aloud; tap the mic and answer by voice. Recording stops by itself when you stop talking. Yes / no work in all 8 languages ("yes", "aamaa / seri", "haan / nahi", "avunu", "haudu", "athe", ...), plus "edit" and "skip" in English and Tamil. Buttons always work too. |
+| Welcome | Tap once and say a few words. The app **detects your language** (Tamil, English, Hindi, Telugu, Kannada, Malayalam, Bengali, Marathi) then **asks out loud** whether to continue in your language or English and listens for the answer. Tamil + English speech is recognised as Tamil. Tamil and English interfaces are built in. You can also pick the language manually. |
 | Record | Real audio (MediaRecorder), live waveform, timer, pause / resume / stop / cancel, and rough live text from the browser. |
 | Confirm | *"Did I understand that correctly?"* Words the model is unsure of are highlighted. Tap a word to fix it, edit the text, play the recording, or record again. Nothing is saved yet. |
 | Understand + ReflectBack | **Google Gemini** (when `GEMINI_API_KEY` is set) extracts the title, feelings, category, people and **the place it happened** from the confirmed text, plus 2 follow-up questions; without a key, on-device rules do it. Anything not mentioned shows **"Not mentioned"**, so nothing is guessed. Up to 2 follow-up questions; answer by voice or text, or skip. |
 | Review & save | The full memory, saved **only** when you tap *Save memory*. |
 | Memories | Timeline with search and filters, a calendar with streaks, and a 30-day feelings chart. |
-| Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from the same on-device search, which understands The app understands time ranges, feelings, people and words, and answers only from saved memories. If nothing matches, it says so. |
+| Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from an on-device search that understands time ranges, feelings, people and words. If nothing matches, it says so. |
 | Details | Audio player with 0.75–2× speed, read aloud, edit (the original transcript is kept), add more later, export text, download audio, delete the recording or the whole memory. |
 | Voice problems | Silence, noise, no connection, microphone blocked, unsupported browser and unfinished drafts each get a clear message, a retry, and a "type instead" option. Recordings are kept as drafts until you save or discard. |
 | Read-aloud voice | **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; common prompts are pre-generated and cached. It works out of the box, with no token or key. |
@@ -44,6 +72,7 @@ Open **http://localhost:3000** in **Chrome or Edge**. Use `localhost`, not a LAN
 - The interface always says which engine transcribed a memory.
 - **Tanglish:** Whisper hears Tanglish as English and garbles it, so the server gives it a short Tanglish example to keep romanised Tamil words as spoken ("office la romba nalla day") and reports the language as Tamil.
 - **Gemini (optional):** `POST /api/analyze` sends only the confirmed text (never audio) to Gemini with a fixed JSON schema. If a model is overloaded it tries `gemini-3.5-flash-lite` → `gemini-2.5-flash` → `gemini-3.8-flash`; if all fail, on-device rules are used.
+- **English words in Tamil speech:** Whisper writes them in Tamil script (மீட்டிங்). When a Gemini key is set, the server asks Gemini which words are English and swaps only those to English letters (meeting, office-ல); every swap is checked, so Tamil words are never rewritten. Without a key the transcript is shown as Whisper heard it.
 - Every text box also works with the **Wispr Flow desktop app**: you can dictate into it.
 
 ## Voice: DhVaani-0.5
@@ -69,13 +98,13 @@ docker-compose.yml
 ```
 
 - Memories and settings are stored in **localStorage**; audio is stored in **IndexedDB**. Nothing is synced to a cloud.
-- Understanding a memory (feelings, category, people, place, dates, follow-up questions) and Ask Your Past both run **on the device**, using Tamil / English / Tanglish keyword rules. Summaries use your own sentences, so the app can't make up facts.
+- Without a Gemini key, understanding a memory and Ask Your Past run **on the device**, using Tamil / English keyword rules. Summaries always use your own sentences, so the app can't make up facts.
 
 ## Tests
 
 ```bash
-cd web && npm install && npm test                                    # memoryAI: understanding, date ranges, no invented matches
-docker compose run --rm --no-deps api python -m pytest -q            # API: silence, Wispr fallback, input validation
+cd web && npm install && npm test                          # understanding, date ranges, spoken yes/no in 8 languages
+docker compose run --rm --no-deps api python -m pytest -q  # API: silence, Wispr fallback, input validation, Gemini prompts
 ```
 
 ## Demo script (about 2 minutes)
@@ -83,15 +112,15 @@ docker compose run --rm --no-deps api python -m pytest -q            # API: sile
 1. Open the app. Tap the setup mic and say *"Vanakkam, inniki romba nalla naal"* → "We heard தமிழ்" → choose an app language.
 2. Tap **Start Recording** and say *"Today office la romba nalla day. My team appreciated my presentation."* → Stop.
 3. Check the text (fix any highlighted words) → **Yes, continue**.
-4. See *A Proud Day at Work · Proud · Work · Place: Not mentioned*. Answer the follow-up by voice → **Next** → **Save memory**.
+4. See the title, feelings (Happy, Proud), category (Work) and place (office). With no Gemini key the on-device rules show *A Proud Day at Work · Place: Not mentioned*. Answer the follow-up by voice → **Next** → **Save memory**.
 5. The memory appears at the top of the timeline and on today in the calendar. **Refresh the page**: it's still there.
 6. **Ask Your Past** → *"What were my happiest moments this week?"* → tap the result → play the recording.
 
 ## Known limitations (honest list)
 
-- **Tamil / Tanglish accuracy:** the local `small` model handles clear Tamil well, but mixed Tanglish may come out in Tamil script or be partly wrong. That's why every transcript must be confirmed and can be edited. Wispr Flow should do better once a key is available.
+- **Mixed-language accuracy:** the local `small` model handles clear Tamil well, but Tamil + English may come out in Tamil script or be partly wrong. That's why every transcript must be confirmed and can be edited. Wispr Flow should do better once a key is available.
 - **CPU speed:** the local model takes a few seconds per recording on a laptop. Set `WHISPER_MODEL=base` for faster but less accurate results.
 - **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript comes from our own server.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
 - **Accounts:** there are none. Everything is stored on the device. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
-- **Sample memories** are marked "Sample" and can be removed in Settings.
+- **Hindi and other languages** are transcribed in their own script by the local model and can contain spelling mistakes; English words inside them are not switched to English letters (that step is Tamil only).

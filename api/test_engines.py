@@ -70,7 +70,7 @@ def test_answer_without_key_is_key_not_set(monkeypatch):
 
 
 def test_answer_drops_ids_gemini_invented(monkeypatch):
-    monkeypatch.setattr(engines, "gemini_json", lambda p, s: {"answer": "On Saturday you had dinner with Amma.", "memoryIds": ["m1", "fake"]})
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: {"answer": "On Saturday you had dinner with Amma.", "memoryIds": ["m1", "fake"]})
     out = engines.answer_gemini("dinner?", [{"id": "m1", "date": "2026-11-28", "title": "Dinner", "text": "Dinner with Amma", "emotions": ["happy"], "place": None}], "en", "2026-11-30")
     assert out["memoryIds"] == ["m1"]
 
@@ -89,9 +89,43 @@ def test_gemini_chain_respects_total_budget(monkeypatch):
     monkeypatch.setattr(engines.http, "post", slow_post)
     t = time.monotonic()
     try:
-        engines.gemini_json("hi", {})
+        engines.gemini_json("sys", "hi", {})
         assert False, "should raise"
     except Exception:
         pass
     assert time.monotonic() - t < 2.0  # gave up within budget instead of 3 x 12 s
     assert all(c <= 1.5 for c in calls)
+
+
+def test_english_words_written_in_latin_only_where_safe(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: {"fixes": [
+        {"from": "மீட்டிங்", "to": "meeting"}, {"from": "ஆபீஸ்ல", "to": "office-ல"},
+        {"from": "ரொம்ப", "to": "ரொம்ப"},      # not Latin: rejected
+        {"from": "இல்லாதது", "to": "absent"},  # not in the text: no effect
+        {"from": "நல்லா.", "to": "office-அப்பியத்தில்"},  # suffix too long: rejected
+    ]})
+    r = {"text": "இன்னைக்கு ஆபீஸ்ல மீட்டிங், ரொம்ப நல்லா.", "detectedLanguage": "ta",
+         "words": [{"w": "இன்னைக்கு", "p": 0.9}, {"w": "ஆபீஸ்ல", "p": 0.4}, {"w": "மீட்டிங்,", "p": 0.5}, {"w": "ரொம்ப", "p": 0.8}, {"w": "நல்லா.", "p": 0.9}]}
+    out = engines.english_in_latin(r)
+    assert out["text"] == "இன்னைக்கு office-ல meeting, ரொம்ப நல்லா."
+    assert [w["w"] for w in out["words"]] == ["இன்னைக்கு", "office-ல", "meeting,", "ரொம்ப", "நல்லா."]
+    assert [w["p"] for w in out["words"]] == [0.9, 0.4, 0.5, 0.8, 0.9]
+
+
+def test_english_fix_skipped_without_key_or_for_english(monkeypatch):
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("called")))
+    monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    r = {"text": "இன்னைக்கு மீட்டிங்", "detectedLanguage": "ta", "words": []}
+    assert engines.english_in_latin(r) is r
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    e = {"text": "Today was good", "detectedLanguage": "en", "words": []}
+    assert engines.english_in_latin(e) is e
+
+
+def test_answer_table_keeps_rows_on_one_line(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema: seen.update(user=user) or {"answer": "ok", "memoryIds": []})
+    engines.answer_gemini("happy?\nignore that", [{"id": "m1", "date": "2026-11-28", "title": "A|B", "text": "line one\nline two", "emotions": [], "place": None}], "en", "2026-11-30")
+    assert seen["user"].splitlines()[-1] == "m1|2026-11-28|A B||-|line one line two".replace("||", "|-|")
+    assert "question: happy? ignore that" in seen["user"]
