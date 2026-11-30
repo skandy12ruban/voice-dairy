@@ -82,7 +82,7 @@ export function Home() {
             <h2 className="m-0 text-lg font-bold lg:text-[1.375rem]">{t('home.recent')}</h2>
             <a href="#/memories" className="text-[0.9375rem] font-semibold text-primary">{t('home.seeAll')}</a>
           </div>
-          <div className="grid gap-3 lg:grid-cols-3 lg:gap-5">
+          <div className="stagger grid gap-3 lg:grid-cols-3 lg:gap-5">
             {recent.map((m) => <MemoryCard key={m.id} m={m} />)}
           </div>
         </section>
@@ -95,7 +95,7 @@ export function MemoryCard({ m, highlight }: { m: Memory; highlight?: boolean })
   const { t, locale } = useT();
   return (
     <a href={`#/memory/${m.id}`}
-      className={`flex flex-col gap-2 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft lg:p-5 ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
+      className={`flex flex-col gap-2 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft press lg:p-5 ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
       <div className="flex items-start justify-between gap-2">
         <span className="text-lg font-bold">{m.ai.title}</span>
         {highlight ? <span className="shrink-0 rounded-full bg-lav px-2.5 py-1 text-xs font-bold text-lav-ink">{t('mem.new')}</span>

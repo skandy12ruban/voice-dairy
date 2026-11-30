@@ -40,7 +40,7 @@ export function Settings() {
   const rated = settings.helpfulYes + settings.helpfulNo;
 
   return (
-    <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-10 pb-10 sm:px-8">
+    <div className="fade-in mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-10 pb-10 sm:px-8">
       <div className="flex items-center gap-3">
         <IconButton label={t('c.back')} onClick={() => navigate('/home')}><ChevronLeft aria-hidden /></IconButton>
         <h1 className="m-0 text-[1.625rem] font-bold">{t('set.title')}</h1>

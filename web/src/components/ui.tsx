@@ -18,7 +18,7 @@ export function Button({ variant = 'secondary', size = 'md', className = '', ...
   return (
     <button
       {...p}
-      className={`inline-flex items-center justify-center gap-2.5 font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2.5 font-semibold press disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
     />
   );
 }
@@ -26,7 +26,7 @@ export function Button({ variant = 'secondary', size = 'md', className = '', ...
 export function IconButton({ label, children, className = '', ...p }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
   return (
     <button {...p} aria-label={label} title={label}
-      className={`inline-flex size-12 shrink-0 items-center justify-center rounded-full border-[1.5px] border-line-strong bg-surface text-ink hover:bg-soft cursor-pointer ${className}`}>
+      className={`inline-flex size-12 shrink-0 items-center justify-center rounded-full border-[1.5px] border-line-strong bg-surface text-ink hover:bg-soft press cursor-pointer ${className}`}>
       {children}
     </button>
   );
@@ -71,7 +71,7 @@ export function RecordButton({ size = 112, label, onClick, active, icon }: { siz
     <span className="relative inline-flex" style={{ width: size, height: size }}>
       {active && <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden />}
       <button onClick={onClick} aria-label={label} title={label}
-        className="relative inline-flex size-full items-center justify-center rounded-full text-white shadow-[0_0_0_10px_var(--color-lav-soft),0_12px_28px_rgba(75,63,143,0.28)] cursor-pointer"
+        className="press relative inline-flex size-full items-center justify-center rounded-full text-white shadow-[0_0_0_10px_var(--color-lav-soft),0_12px_28px_rgba(75,63,143,0.28)] cursor-pointer"
         style={{ background: 'radial-gradient(circle at 35% 30%, #7A6FC4, #4B3F8F 70%)' }}>
         {icon ?? <Mic size={size * 0.38} strokeWidth={2} aria-hidden />}
       </button>
@@ -119,7 +119,7 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
   }, [open, onClose]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
+    <div className="fade-in fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}
         className="fade-up w-full max-w-md rounded-t-[28px] bg-surface p-6 pb-8 sm:rounded-[28px] max-h-[90vh] overflow-y-auto">
         {children}

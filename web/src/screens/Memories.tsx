@@ -78,7 +78,7 @@ export function Memories() {
       ) : filtered.length === 0 ? (
         <p className="m-0 rounded-2xl border border-dashed border-line-strong p-5 text-center text-muted">{t('mem.noResults')}</p>
       ) : groups.map((g) => (
-        <div key={g.label} className="flex flex-col gap-3">
+        <div key={g.label} className="stagger flex flex-col gap-3">
           <Label>{g.label}</Label>
           {g.items.map((m) => <Row key={m.id} m={m} highlight={m.id === newId} needle={q} />)}
         </div>
@@ -138,7 +138,7 @@ function Row({ m, highlight, needle = '' }: { m: Memory; highlight?: boolean; ne
   const d = new Date(m.memoryDate);
   return (
     <a href={`#/memory/${m.id}`}
-      className={`flex gap-4 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
+      className={`flex gap-4 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft press ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
       <span className="hidden w-14 shrink-0 flex-col items-center pt-0.5 sm:flex">
         <span className="text-[0.8125rem] font-bold uppercase text-muted">{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
         <span className="text-2xl font-bold">{d.getDate()}</span>

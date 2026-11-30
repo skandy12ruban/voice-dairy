@@ -257,7 +257,7 @@ export function RecordFlow() {
   const unsure = words.filter((w) => w.p < UNSURE_P).length;
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[640px] flex-col gap-5 px-5 pt-10 pb-8 sm:px-8">
+    <div key={step} className="fade-in mx-auto flex min-h-dvh w-full max-w-[640px] flex-col gap-5 px-5 pt-10 pb-8 sm:px-8">
       {step === 'record' && (
         <div className="flex flex-1 flex-col items-center gap-5 text-center">
           {/* full-bleed wash so the tint has no hard box edges */}

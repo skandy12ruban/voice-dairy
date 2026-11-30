@@ -70,7 +70,7 @@ export function MemoryDetail({ id }: { id: string }) {
   const hasAudio = !!m.audioId && !audioMissing;
 
   return (
-    <div className="mx-auto flex w-full max-w-[760px] flex-col gap-4 px-5 pt-10 pb-8 sm:px-8">
+    <div className="fade-in mx-auto flex w-full max-w-[760px] flex-col gap-4 px-5 pt-10 pb-8 sm:px-8">
       <div className="flex items-center justify-between">
         <IconButton label={t('c.back')} onClick={() => history.length > 1 ? history.back() : navigate('/memories')}><ChevronLeft aria-hidden /></IconButton>
         <div className="flex gap-2">

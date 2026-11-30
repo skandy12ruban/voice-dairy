@@ -96,7 +96,7 @@ export function Ask() {
 
       <div className="flex flex-col gap-4" aria-live="polite">
         {turns.map((turn) => (
-          <div key={turn.id} className="flex flex-col gap-3">
+          <div key={turn.id} className="fade-up flex flex-col gap-3">
             <div className="max-w-[85%] self-end rounded-[20px_20px_6px_20px] bg-primary px-4 py-3.5 text-lg text-on-primary">{turn.question}</div>
             <div className="flex flex-col gap-3 rounded-[20px_20px_20px_6px] border border-line bg-surface p-4">
               <span className="text-lg leading-snug">{turn.text}</span>

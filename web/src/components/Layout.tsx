@@ -2,7 +2,6 @@ import type { ReactNode } from 'react';
 import { BookOpen, House, MessageCircle, Mic } from 'lucide-react';
 import { useT } from '../i18n';
 import { useAppState } from '../lib/store';
-import { navigate } from '../lib/router';
 
 type Tab = 'home' | 'memories' | 'ask';
 
@@ -24,11 +23,10 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-on-primary"><Mic size={22} aria-hidden /></span>
           <span className="text-xl font-bold">{t('app.name')}</span>
         </div>
-        <button onClick={() => navigate('/record?auto=1')}
-          className="flex min-h-14 items-center justify-center gap-2.5 rounded-[18px] bg-primary text-lg font-bold text-on-primary hover:bg-primary-hover cursor-pointer">
-          <Mic aria-hidden /> {t('nav.record')}
-        </button>
         <nav aria-label="Main" className="flex flex-col gap-1">
+          <a href="#/record?auto=1" className="press flex min-h-13 items-center gap-3 rounded-[14px] px-3.5 text-[1.0625rem] font-semibold text-body no-underline hover:bg-soft">
+            <Mic aria-hidden />{t('nav.record')}
+          </a>
           {items.map((it) => (
             <a key={it.id} href={`#${it.href}`} aria-current={tab === it.id ? 'page' : undefined}
               className={`flex min-h-13 items-center gap-3 rounded-[14px] px-3.5 text-[1.0625rem] no-underline ${tab === it.id ? 'bg-lav-soft font-bold text-lav-ink' : 'font-semibold text-body hover:bg-soft'}`}>
@@ -44,15 +42,12 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
         </a>
       </aside>
 
-      <main className="min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
+      <main key={tab} className="fade-in min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
 
       {/* Mobile bottom nav */}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid h-[88px] grid-cols-4 items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
         <NavLink active={tab === 'home'} href="/home" icon={items[0].icon} label={t('nav.home')} />
-        <a href="#/record?auto=1" className="flex flex-col items-center gap-1 text-[0.8125rem] font-semibold text-ink no-underline">
-          <span className="-mt-7 flex size-[60px] items-center justify-center rounded-full bg-primary text-on-primary shadow-[0_0_0_5px_var(--color-ivory)]"><Mic size={28} aria-hidden /></span>
-          {t('nav.record')}
-        </a>
+        <NavLink active={false} href="/record?auto=1" icon={<Mic aria-hidden />} label={t('nav.record')} />
         <NavLink active={tab === 'memories'} href="/memories" icon={items[1].icon} label={t('nav.memories')} />
         <NavLink active={tab === 'ask'} href="/ask" icon={items[2].icon} label={t('nav.ask')} />
       </nav>
@@ -63,8 +58,8 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
 function NavLink({ active, href, icon, label }: { active: boolean; href: string; icon: ReactNode; label: string }) {
   return (
     <a href={`#${href}`} aria-current={active ? 'page' : undefined}
-      className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[0.8125rem] no-underline ${active ? 'font-bold text-primary' : 'font-semibold text-muted'}`}>
-      {icon}{label}
+      className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[0.8125rem] no-underline ${active ? 'font-bold text-lav-ink' : 'font-semibold text-muted'}`}>
+      <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${active ? 'bg-lav text-primary' : ''}`}>{icon}</span>{label}
     </a>
   );
 }
