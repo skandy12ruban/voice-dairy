@@ -1,7 +1,7 @@
 """DhVaani-0.5 (ARTPARK-IISc) text-to-speech, streamed sentence by sentence.
 
-The model is gated on Hugging Face, so it is downloaded at runtime with HF_TOKEN into a volume.
-Without a token the service stays up and reports "no_token"; the app then shows text only.
+Downloaded on first start into a volume from an ungated CC-BY-NC-4.0 mirror of the official (gated)
+ARTPARK-IISc/DhVaani-0.5, so no token is needed. Set DHVAANI_REPO + HF_TOKEN to use the official repo.
 """
 import base64
 import hashlib
@@ -19,7 +19,7 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 log = logging.getLogger("tts")
-REPO = "ARTPARK-IISc/DhVaani-0.5"
+REPO = os.getenv("DHVAANI_REPO", "skandyruban/DhVaani-0.5")
 MODEL_DIR = Path("/models/dhvaani")
 CACHE = Path("/models/tts-cache")
 # Reference voice: the Tamil sample shipped in the official repo, transcript verified with Whisper.
@@ -38,10 +38,7 @@ IDLE_S = 8.0      # prewarm only after this long without live speech
 
 def load():
     global model
-    token = os.getenv("HF_TOKEN", "").strip()
-    if not token:
-        state.update(status="no_token")
-        return
+    token = os.getenv("HF_TOKEN", "").strip() or None  # only needed for the gated official repo
     state.update(status="loading")
     try:
         from huggingface_hub import snapshot_download
@@ -62,7 +59,7 @@ def load():
         model = DhVaani(model_dir=MODEL_DIR, device="cpu")
         CACHE.mkdir(parents=True, exist_ok=True)
         state.update(status="ready")
-    except Exception as e:  # bad token, no access, no network
+    except Exception as e:  # no network, or bad token for the official repo
         log.exception("DhVaani failed to load")
         state.update(status="error", error=type(e).__name__)
 

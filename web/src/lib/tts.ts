@@ -79,7 +79,7 @@ export async function speak(text: string): Promise<void> {
 /** Prompts the app speaks on its own follow the Read aloud setting; buttons the user taps call speak() directly. */
 export const say = (text: string) => (getState().settings.readAloud ? speak(text) : Promise.resolve());
 
-export type VoiceStatus = 'ready' | 'loading' | 'starting' | 'no_token' | 'error' | 'offline';
+export type VoiceStatus = 'ready' | 'loading' | 'starting' | 'error' | 'offline';
 
 export async function voiceStatus(): Promise<VoiceStatus> {
   try {

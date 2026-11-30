@@ -32,7 +32,7 @@ Open **http://localhost:3000** in **Chrome or Edge**. Use `localhost`, not a LAN
 | Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from the same on-device search, which understands The app understands time ranges, feelings, people and words, and answers only from saved memories. If nothing matches, it says so. |
 | Details | Audio player with 0.75–2× speed, read aloud, edit (the original transcript is kept), add more later, export text, download audio, delete the recording or the whole memory. |
 | Voice problems | Silence, noise, no connection, microphone blocked, unsupported browser and unfinished drafts each get a clear message, a retry, and a "type instead" option. Recordings are kept as drafts until you save or discard. |
-| Read-aloud voice | **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; common prompts are pre-generated and cached. There's no system-voice fallback: without `HF_TOKEN`, replies are shown as text only. |
+| Read-aloud voice | **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; common prompts are pre-generated and cached. It works out of the box, with no token or key. |
 | Accessibility | 18px base text, Normal / Large / Extra-large text sizes, tap targets of 56px or more, high contrast, dark theme, read-aloud prompts, keyboard and screen-reader labels. |
 
 ## How speech works
@@ -56,10 +56,10 @@ Browser ── MediaRecorder (webm) ─► converted to 16 kHz WAV in the browse
 
 ## Voice: DhVaani-0.5
 
-- The official model [ARTPARK-IISc/DhVaani-0.5](https://huggingface.co/ARTPARK-IISc/DhVaani-0.5) is **gated** and licensed **CC-BY-NC-4.0**. Accept its terms on Hugging Face, then put a read token in `.env` as `HF_TOKEN`. On first start, the `tts` service downloads it (about 500 MB) into the `tts-models` volume.
-- Reference voice: the repo's own `samples/tamil.wav` (zero-shot voice cloning). Nothing from the gated repo is committed here.
+- Model: [ARTPARK-IISc/DhVaani-0.5](https://huggingface.co/ARTPARK-IISc/DhVaani-0.5) by ARTPARK and IISc, licensed **CC-BY-NC-4.0** (non-commercial). The official repo is gated, so the app downloads an unmodified, ungated mirror, [skandyruban/DhVaani-0.5](https://huggingface.co/skandyruban/DhVaani-0.5), shared under that licence. No token is needed. On first start, the `tts` service downloads it (about 500 MB, needs internet) into the `tts-models` volume.
+- To use the official repo instead, accept its terms on Hugging Face and set `DHVAANI_REPO=ARTPARK-IISc/DhVaani-0.5` and `HF_TOKEN` in `.env`.
+- Reference voice: the model's own `samples/tamil.wav` (zero-shot voice cloning). No model files are committed here.
 - Speed on a laptop CPU, 8 flow-matching steps: the first sentence starts in about 5–6 s, later sentences stream as they play, and cached phrases are instant.
-- Without `HF_TOKEN` (the default when you clone), the app works fully but shows replies as text instead of speaking them.
 
 ## Architecture
 

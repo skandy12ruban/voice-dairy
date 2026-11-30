@@ -261,7 +261,6 @@
   "set.voice.ready": "DhVaani voice is ready. It runs on this app's own server.",
   "set.voice.loading": "DhVaani voice is loading. The first start downloads the model (about 500 MB).",
   "set.voice.starting": "DhVaani voice is starting…",
-  "set.voice.no_token": "Voice not available: HF_TOKEN is not set, so replies are shown as text only.",
-  "set.voice.error": "The voice model failed to load. Check HF_TOKEN and access to ARTPARK-IISc/DhVaani-0.5.",
+  "set.voice.error": "The voice model failed to load. Check the internet connection on first start, then restart the tts service.",
   "set.voice.offline": "The voice service isn't reachable. Replies are shown as text."
 }
