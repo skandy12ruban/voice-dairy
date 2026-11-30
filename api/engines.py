@@ -255,10 +255,13 @@ def gemini_json(system: str, user: str, schema: dict, budget: float | None = Non
     raise last_error or RuntimeError("no Gemini model available")
 
 
-TAMIL_CHARS = re.compile(r"[\u0B80-\u0BFF]")
-# An English word, optionally followed by a Tamil suffix after a hyphen: "meeting", "office-ல".
-LATIN_WORD = re.compile(r"^[A-Za-z][A-Za-z'’]*(?:-[\u0B80-\u0BFF]{1,6})?$")  # suffix: a short case ending, not a whole word
-PUNCT = ".,!?;:\"'()…“”‘’"
+# Indian scripts Whisper writes English words in (மீட்டிங், मीटिंग): language -> (name, Unicode block).
+SCRIPTS = {
+    "ta": ("Tamil", "\u0B80-\u0BFF"), "hi": ("Hindi", "\u0900-\u097F"), "mr": ("Marathi", "\u0900-\u097F"),
+    "te": ("Telugu", "\u0C00-\u0C7F"), "kn": ("Kannada", "\u0C80-\u0CFF"), "ml": ("Malayalam", "\u0D00-\u0D7F"),
+    "bn": ("Bengali", "\u0980-\u09FF"),
+}
+PUNCT = ".,!?;:\"'()…“”‘’।॥"
 SCRIPT_FIX_SCHEMA = {
     "type": "OBJECT",
     "properties": {"fixes": {"type": "ARRAY", "items": {
@@ -268,29 +271,36 @@ SCRIPT_FIX_SCHEMA = {
 
 
 SCRIPT_FIX_SYSTEM = (
-    "Input is a Tamil speech transcript in which some English words are written in Tamil script. "
-    "List each English word exactly as it appears (the whole space-separated word with any Tamil suffix) and its "
-    "English spelling, keeping a Tamil suffix after a hyphen: மீட்டிங் → meeting, ஆபீஸ்ல → office-ல, ஹேப்பியா → happy-ஆ. "
-    "Never list real Tamil words. Skip any word you are unsure about."
+    "Input is a {lang} speech transcript in which some English words are written in {lang} script. "
+    "List each English word exactly as it appears (the whole space-separated word with any suffix) and its English "
+    "spelling, keeping a native suffix after a hyphen. Examples: Tamil மீட்டிங் → meeting, ஆபீஸ்ல → office-ல; "
+    "Hindi मीटिंग → meeting, ऑफिस → office. Never list real {lang} words. Skip any word you are unsure about."
 )
 
 
 def english_in_latin(result: dict) -> dict:
-    """Whisper writes English words in Tamil transcripts in Tamil script (மீட்டிங்); show them in English (meeting).
+    """Whisper writes English words in Indian-language transcripts in that script (மீட்டிங், मीटिंग); show them in English (meeting).
 
     Gemini only names words to swap; each swap is checked, so the Tamil words can't be rewritten and the
     per-word confidence list stays aligned. Without a Gemini key, or if it fails, the transcript is unchanged.
     """
     text = result.get("text", "")
-    if result.get("detectedLanguage") != "ta" or not TAMIL_CHARS.search(text) or not gemini_key():
+    lang = SCRIPTS.get(result.get("detectedLanguage"))
+    if not lang or not gemini_key():
+        return result
+    name, block = lang
+    native = re.compile(f"[{block}]")
+    # An English word, optionally with a short native case ending after a hyphen ("office-ல"), not a whole word.
+    latin_word = re.compile(f"^[A-Za-z][A-Za-z'’]*(?:-[{block}]{{1,6}})?$")
+    if not native.search(text):
         return result
     try:
-        out = gemini_json(SCRIPT_FIX_SYSTEM, text, SCRIPT_FIX_SCHEMA, budget=4.0)  # short: the user is waiting to see the text
+        out = gemini_json(SCRIPT_FIX_SYSTEM.format(lang=name), text, SCRIPT_FIX_SCHEMA, budget=4.0)  # short: the user is waiting to see the text
     except Exception as e:
         log.warning("Gemini English-word fix failed: %s", type(e).__name__)
         return result
     fixes = {f["from"].strip(PUNCT): f["to"].strip() for f in out.get("fixes", [])
-             if TAMIL_CHARS.search(f.get("from", "")) and LATIN_WORD.match(f.get("to", "").strip())}
+             if native.search(f.get("from", "")) and latin_word.match(f.get("to", "").strip())}
     if not fixes:
         return result
 

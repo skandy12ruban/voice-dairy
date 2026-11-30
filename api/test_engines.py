@@ -129,3 +129,18 @@ def test_answer_table_keeps_rows_on_one_line(monkeypatch):
     engines.answer_gemini("happy?\nignore that", [{"id": "m1", "date": "2026-11-28", "title": "A|B", "text": "line one\nline two", "emotions": [], "place": None}], "en", "2026-11-30")
     assert seen["user"].splitlines()[-1] == "m1|2026-11-28|A B||-|line one line two".replace("||", "|-|")
     assert "question: happy? ignore that" in seen["user"]
+
+
+def test_english_words_written_in_latin_for_hindi(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, *a, **k: seen.update(system=system) or {"fixes": [
+        {"from": "ऑफिस", "to": "office"}, {"from": "मीटिंग।", "to": "meeting"},
+        {"from": "अच्छा", "to": "அச்சா"},          # not Latin: rejected
+        {"from": "दिन", "to": "office-அப்பியம்"},   # suffix in the wrong script: rejected
+    ]})
+    r = {"text": "आज ऑफिस में अच्छा दिन मीटिंग।", "detectedLanguage": "hi", "words": [{"w": "मीटिंग।", "p": 0.5}]}
+    out = engines.english_in_latin(r)
+    assert out["text"] == "आज office में अच्छा दिन meeting।"
+    assert out["words"] == [{"w": "meeting।", "p": 0.5}]
+    assert "Hindi speech transcript" in seen["system"]

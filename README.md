@@ -72,7 +72,7 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 - The interface always says which engine transcribed a memory.
 - **Tanglish:** Whisper hears Tanglish as English and garbles it, so the server gives it a short Tanglish example to keep romanised Tamil words as spoken ("office la romba nalla day") and reports the language as Tamil.
 - **Gemini (optional):** `POST /api/analyze` sends only the confirmed text (never audio) to Gemini with a fixed JSON schema. If a model is overloaded it tries `gemini-3.5-flash-lite` → `gemini-2.5-flash` → `gemini-3.8-flash`; if all fail, on-device rules are used.
-- **English words in Tamil speech:** Whisper writes them in Tamil script (மீட்டிங்). When a Gemini key is set, the server asks Gemini which words are English and swaps only those to English letters (meeting, office-ல); every swap is checked, so Tamil words are never rewritten. Without a key the transcript is shown as Whisper heard it.
+- **English words in Indian-language speech:** Whisper writes them in the language's script (மீட்டிங், मीटिंग). When a Gemini key is set, the server asks Gemini which words are English and swaps only those to English letters (meeting, office-ல), for Tamil, Hindi, Marathi, Telugu, Kannada, Malayalam and Bengali; every swap is checked, so native words are never rewritten. Without a key the transcript is shown as Whisper heard it.
 - Every text box also works with the **Wispr Flow desktop app**: you can dictate into it.
 
 ## Voice: DhVaani-0.5
@@ -123,4 +123,4 @@ docker compose run --rm --no-deps api python -m pytest -q  # API: silence, Wispr
 - **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript comes from our own server.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
 - **Accounts:** there are none. Everything is stored on the device. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
-- **Hindi and other languages** are transcribed in their own script by the local model and can contain spelling mistakes; English words inside them are not switched to English letters (that step is Tamil only).
+- **Hindi and other languages** are transcribed in their own script by the local model and can contain spelling mistakes. The English-letters fix needs a Gemini key and can miss a word now and then.
