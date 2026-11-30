@@ -86,7 +86,7 @@ def test_gemini_chain_respects_total_budget(monkeypatch):
         time.sleep(min(timeout, 0.6))
         raise httpx.ReadTimeout("slow")
 
-    monkeypatch.setattr(engines.httpx, "post", slow_post)
+    monkeypatch.setattr(engines.http, "post", slow_post)
     t = time.monotonic()
     try:
         engines.gemini_json("hi", {})

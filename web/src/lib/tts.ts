@@ -1,5 +1,7 @@
 // Read-aloud with DhVaani-0.5 only (no system voice). The server streams one WAV per sentence
 // as NDJSON; each plays as soon as it arrives, queued gap-free on one AudioContext.
+import { getState } from './store';
+
 let ctx: AudioContext | null = null;
 let session = 0;
 let controller: AbortController | null = null;
@@ -23,7 +25,7 @@ export function stopSpeaking() {
 }
 
 /** Speak and resolve when playback ends (or is stopped). If the voice service isn't ready, resolves silently. */
-export async function speak(text: string, _lang?: string): Promise<void> {
+export async function speak(text: string): Promise<void> {
   stopSpeaking();
   if (!text.trim()) return;
   const mine = ++session;
@@ -55,8 +57,8 @@ export async function speak(text: string, _lang?: string): Promise<void> {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
         if (!line.trim()) continue;
-        const bytes = Uint8Array.from(atob(JSON.parse(line).audio), (ch) => ch.charCodeAt(0));
-        const decoded = await c.decodeAudioData(bytes.buffer);
+        const bytes = await (await fetch(`data:audio/wav;base64,${JSON.parse(line).audio}`)).arrayBuffer();
+        const decoded = await c.decodeAudioData(bytes);
         if (mine !== session) return;
         const src = c.createBufferSource();
         src.buffer = decoded;
@@ -74,8 +76,8 @@ export async function speak(text: string, _lang?: string): Promise<void> {
   if (mine === session) await last;
 }
 
-/** Transcripts and prompts are spoken by the same DhVaani voice; it reads Tamil and Latin script. */
-export const voiceLangFor = (_text: string) => 'auto';
+/** Prompts the app speaks on its own follow the Read aloud setting; buttons the user taps call speak() directly. */
+export const say = (text: string) => (getState().settings.readAloud ? speak(text) : Promise.resolve());
 
 export type VoiceStatus = 'ready' | 'loading' | 'starting' | 'no_token' | 'error' | 'offline';
 

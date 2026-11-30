@@ -1,6 +1,7 @@
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useState } from 'react';
+import { type ButtonHTMLAttributes, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
 import { Loader2, Mic } from 'lucide-react';
 import { useT } from '../i18n';
+import type { Meter } from '../lib/recorder';
 
 type BtnProps = ButtonHTMLAttributes<HTMLButtonElement> & { variant?: 'primary' | 'secondary' | 'danger' | 'dark' | 'ghost'; size?: 'lg' | 'md' | 'sm' };
 
@@ -55,10 +56,6 @@ export function Chip({ children, tone = 'blue', dashed }: { children: ReactNode;
   );
 }
 
-export function SampleBadge() {
-  const { t } = useT();
-  return <span className="self-center rounded-full bg-sand px-2 py-0.5 text-xs font-bold text-sand-ink">{t('c.sample')}</span>;
-}
 
 export const Label = ({ children }: { children: ReactNode }) => (
   <span className="block text-[0.8125rem] font-bold uppercase tracking-[0.06em] text-muted">{children}</span>
@@ -82,11 +79,13 @@ export function RecordButton({ size = 112, label, onClick, active, icon }: { siz
   );
 }
 
-export function Waveform({ levels, color = 'var(--color-primary)', height = 56 }: { levels: number[]; color?: string; height?: number }) {
+export function Waveform({ meter, bars, height = 56 }: { meter: Meter; bars?: number; height?: number }) {
+  const all = useSyncExternalStore(meter.subscribe, meter.get);
+  const levels = bars ? all.slice(-bars) : all;
   return (
     <div aria-hidden className="flex items-center justify-center gap-1" style={{ height }}>
       {levels.map((l, i) => (
-        <span key={i} className="w-[5px] rounded-full transition-[height] duration-100" style={{ height: Math.max(6, l * height), background: color }} />
+        <span key={i} className="w-[5px] rounded-full transition-[height] duration-100" style={{ height: Math.max(6, l * height), background: 'var(--color-primary)' }} />
       ))}
     </div>
   );
@@ -163,8 +162,8 @@ export const fmtDuration = (s?: number) => {
 };
 
 /** Shows what the hands-free conversation is doing: listening (with level bars), understanding, or waiting for a tap. */
-export function VoiceBar({ phase, levels, hint, message, onMic, onDone }: {
-  phase: 'idle' | 'listening' | 'thinking'; levels: number[]; hint: string; message: string | null; onMic: () => void; onDone: () => void;
+export function VoiceBar({ phase, meter, hint, message, onMic, onDone }: {
+  phase: 'idle' | 'listening' | 'thinking'; meter: Meter; hint: string; message: string | null; onMic: () => void; onDone: () => void;
 }) {
   const { t } = useT();
   return (
@@ -178,7 +177,7 @@ export function VoiceBar({ phase, levels, hint, message, onMic, onDone }: {
             <span className="font-semibold text-lav-ink">{t('voice.listening')}</span>
             <span className="text-sm text-lav-ink">{hint}</span>
           </span>
-          <span className="hidden sm:block"><Waveform levels={levels.slice(-12)} height={28} /></span>
+          <span className="hidden sm:block"><Waveform meter={meter} bars={12} height={28} /></span>
           <button onClick={onDone} className="h-11 shrink-0 rounded-full bg-surface px-4 text-[0.9375rem] font-semibold text-ink cursor-pointer">{t('voice.done')}</button>
         </>
       ) : phase === 'thinking' ? (

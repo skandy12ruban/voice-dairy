@@ -1,7 +1,6 @@
 // App state in localStorage (audio blobs are in IndexedDB, see audioDb.ts).
 import { useSyncExternalStore } from 'react';
 import { clearAudio, deleteAudio } from './audioDb';
-import { sampleMemories } from './sampleData';
 import type { Draft, Memory, Settings } from './types';
 
 type State = { memories: Memory[]; settings: Settings; draft: Draft | null };
@@ -9,7 +8,7 @@ type State = { memories: Memory[]; settings: Settings; draft: Draft | null };
 const KEY = 'voice-diary:v1';
 
 const DEFAULT_SETTINGS: Settings = {
-  onboarded: false, speechLang: 'ta', appLang: 'en', textSize: 'md', theme: 'light', readAloud: true, handsFree: true,
+  onboarded: false, speechLang: 'en', appLang: 'en', textSize: 'md', theme: 'light', readAloud: true, handsFree: true,
   userName: '', asked: 0, helpfulYes: 0, helpfulNo: 0,
 };
 
@@ -18,16 +17,20 @@ function load(): State {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw) as State;
-      return { memories: s.memories ?? [], settings: { ...DEFAULT_SETTINGS, ...s.settings }, draft: s.draft ?? null };
+      // Drop sample memories left over from older builds.
+      return { memories: (s.memories ?? []).filter((m) => !(m as { isSample?: boolean }).isSample), settings: { ...DEFAULT_SETTINGS, ...s.settings }, draft: s.draft ?? null };
     }
   } catch { /* storage blocked or corrupt: start fresh */ }
-  return { memories: sampleMemories(), settings: DEFAULT_SETTINGS, draft: null };
+  return { memories: [], settings: DEFAULT_SETTINGS, draft: null };
 }
 
 let state: State = load();
 const listeners = new Set<() => void>();
 
+let wiping = false; // set during startOver so a late write can't restore the old diary before the reload
+
 function set(next: Partial<State>) {
+  if (wiping) return;
   state = { ...state, ...next };
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
@@ -72,8 +75,6 @@ export async function discardDraft() {
   set({ draft: null });
 }
 
-export const removeSamples = () => set({ memories: state.memories.filter((m) => !m.isSample) });
-export const resetSamples = () => set({ memories: [...state.memories.filter((m) => !m.isSample), ...sampleMemories()].sort(byDateDesc) });
 
 export async function deleteAll() {
   set({ memories: [], draft: null });
@@ -84,8 +85,13 @@ export const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.rando
 
 /** No accounts exist — "new user" means wiping this device's diary and showing Welcome again. */
 export async function startOver() {
+  wiping = true;
   await clearAudio().catch(() => {});
-  try { localStorage.removeItem(KEY); } catch { /* ignore */ }
+  try {
+    localStorage.clear();
+    sessionStorage.clear();
+    localStorage.setItem(KEY, JSON.stringify({ memories: [], settings: DEFAULT_SETTINGS, draft: null }));
+  } catch { /* ignore */ }
   window.location.hash = '';
   window.location.reload();
 }

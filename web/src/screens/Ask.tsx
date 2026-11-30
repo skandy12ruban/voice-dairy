@@ -4,29 +4,27 @@ import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
 import { RecordButton, toast } from '../components/ui';
 import { candidates } from '../lib/languages';
-import { answer } from '../lib/memoryAI';
-import { useRecorder } from '../lib/recorder';
+import { answer, textOf } from '../lib/memoryAI';
 import { getState, updateSettings, useAppState } from '../lib/store';
-import { transcribeBlob } from '../lib/transcribe';
-import { speak, stopSpeaking } from '../lib/tts';
+import { TranscribeError } from '../lib/transcribe';
+import { useListen } from '../lib/useListen';
+import { say, speak, stopSpeaking } from '../lib/tts';
 import type { Memory } from '../lib/types';
 
 type Turn = { id: number; question: string; text: string; matches: Memory[]; rated?: boolean };
 
 export function Ask() {
-  const { t, lang } = useT();
+  const { t, lang, locale } = useT();
   const { memories, settings } = useAppState();
-  const rec = useRecorder();
+  const voice = useListen();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
-  const onMicRef = useRef<() => void>(() => {});
-  onMicRef.current = onMic;
 
   useEffect(() => () => stopSpeaking(), []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
-  useEffect(() => { if (rec.error) toast(t('p.denied')); }, [rec.error, t]);
+  useEffect(() => { if (voice.error) toast(t('p.denied')); }, [voice.error, t]);
 
   async function ask(question: string) {
     const q = question.trim();
@@ -46,7 +44,7 @@ export function Ask() {
           question: q, uiLang: lang, today: new Date().toDateString(),
           memories: pool.map((m) => ({
             id: m.id, date: new Date(m.memoryDate).toDateString(), title: m.ai.title,
-            text: (m.editedTranscript ?? m.originalTranscript).slice(0, 600), emotions: m.ai.emotions, place: m.ai.place,
+            text: textOf(m).slice(0, 600), emotions: m.ai.emotions, place: m.ai.place,
           })),
         }),
         signal: AbortSignal.timeout(9000),
@@ -65,21 +63,19 @@ export function Ask() {
     }
     setBusy(false);
     setTurns((ts) => [...ts, { id: Date.now(), question: q, text, matches: matches.slice(0, 6) }]);
-    if (settings.readAloud) speak(text, lang);
+    say(text);
   }
 
   async function onMic() {
-    if (rec.state === 'recording' || rec.state === 'paused') {
-      const res = await rec.stop();
-      if (!res) return;
-      setBusy(true);
-      try {
-        const r = await transcribeBlob(res.blob, candidates(settings.speechLang));
-        if (r.silent || !r.text.trim()) toast(t('p.silence'));
-        else ask(r.text);
-      } catch { toast(t('p.network')); }
-      setBusy(false);
-    } else await rec.start({ silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000, onAuto: () => onMicRef.current() });
+    if (voice.phase === 'listening') return voice.finish();
+    if (voice.phase !== 'idle') return;
+    try {
+      const heard = await voice.listen(candidates(settings.speechLang), { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
+      if (heard) ask(heard.text);
+      else if (heard === null) toast(t('p.silence'));
+    } catch (e) {
+      if (e instanceof TranscribeError) toast(t('p.network')); // mic problems are shown by the voice.error effect
+    }
   }
 
   function rate(id: number, yes: boolean) {
@@ -88,7 +84,8 @@ export function Ask() {
     setTurns((ts) => ts.map((x) => (x.id === id ? { ...x, rated: true } : x)));
   }
 
-  const recording = rec.state === 'recording';
+  const recording = voice.phase === 'listening';
+  const thinking = busy || voice.phase === 'thinking';
 
   return (
     <Page>
@@ -108,7 +105,7 @@ export function Ask() {
                   {turn.matches.map((m) => (
                     <a key={m.id} href={`#/memory/${m.id}`} className="flex min-h-[60px] items-center gap-3 rounded-[14px] bg-soft px-3 py-2 text-ink no-underline hover:bg-line">
                       <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-peach text-xs leading-tight font-bold text-peach-ink">
-                        {new Date(m.memoryDate).toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', { day: 'numeric', month: 'short' })}
+                        {new Date(m.memoryDate).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
                       </span>
                       <span className="flex min-w-0 flex-1 flex-col">
                         <span className="text-base font-bold">{m.ai.title}</span>
@@ -120,7 +117,7 @@ export function Ask() {
                 </div>
               )}
               <div className="flex flex-wrap items-center gap-2 pt-1">
-                <button onClick={() => speak(turn.text, lang)} className="flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-3 text-sm font-semibold cursor-pointer">
+                <button onClick={() => speak(turn.text)} className="flex h-10 items-center gap-1.5 rounded-full border-[1.5px] border-line-strong px-3 text-sm font-semibold cursor-pointer">
                   <Volume2 size={16} aria-hidden />{t('c.readAloud')}</button>
                 <span className="flex-1" />
                 {turn.rated ? <span className="text-sm text-muted">{t('ask.thanks')}</span> : (
@@ -134,7 +131,7 @@ export function Ask() {
             </div>
           </div>
         ))}
-        {busy && <p className="m-0 flex items-center gap-2 text-muted"><Loader2 className="animate-spin" size={18} />{t('ask.thinking')}</p>}
+        {thinking && <p className="m-0 flex items-center gap-2 text-muted"><Loader2 className="animate-spin" size={18} />{t('ask.thinking')}</p>}
         <div ref={endRef} />
       </div>
 
@@ -152,7 +149,7 @@ export function Ask() {
         <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={recording ? t('ask.listening') : t('ask.placeholder')} aria-label={t('ask.placeholder')}
           className="min-h-[60px] min-w-0 flex-1 rounded-[20px] border-[1.5px] border-line-strong bg-surface px-4 text-[1.0625rem] text-ink outline-none focus:border-primary" />
         <RecordButton size={60} active={recording} label={recording ? t('rec.stop') : t('ask.placeholder')} onClick={onMic}
-          icon={busy ? <Loader2 className="animate-spin" size={24} /> : recording ? <Square size={22} fill="currentColor" /> : undefined} />
+          icon={thinking ? <Loader2 className="animate-spin" size={24} /> : recording ? <Square size={22} fill="currentColor" /> : undefined} />
       </form>
     </Page>
   );

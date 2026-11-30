@@ -13,6 +13,8 @@ from functools import lru_cache
 import httpx
 import numpy as np
 
+http = httpx.Client()  # one keep-alive pool: Wispr/Gemini calls skip a TLS handshake each time
+
 log = logging.getLogger("engines")
 
 WISPR_URL = "https://platform-api.wisprflow.ai/api/v1/dash/api"
@@ -79,7 +81,7 @@ def _transcribe(wav: bytes, samples: np.ndarray, langs: list[str] | None) -> dic
 
 def transcribe_wispr(wav: bytes, candidates: list[str]) -> dict:
     body = {"audio": base64.b64encode(wav).decode(), "language": candidates}
-    r = httpx.post(WISPR_URL, json=body, headers={"Authorization": f"Bearer {wispr_key()}"}, timeout=60)
+    r = http.post(WISPR_URL, json=body, headers={"Authorization": f"Bearer {wispr_key()}"}, timeout=60)
     r.raise_for_status()
     data = r.json()
     text = (data.get("text") or "").strip()
@@ -237,7 +239,7 @@ def gemini_json(prompt: str, schema: dict) -> dict:
         if remaining < 1:
             break
         try:
-            r = httpx.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            r = http.post(f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
                            headers={"x-goog-api-key": gemini_key()}, json=body, timeout=remaining)
             if r.status_code in (401, 403):
                 r.raise_for_status()

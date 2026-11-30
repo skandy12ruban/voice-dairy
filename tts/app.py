@@ -46,7 +46,10 @@ def load():
     try:
         from huggingface_hub import snapshot_download
 
-        snapshot_download(REPO, local_dir=MODEL_DIR, token=token)
+        try:  # already in the volume: start without asking the Hub
+            snapshot_download(REPO, local_dir=MODEL_DIR, token=token, local_files_only=True)
+        except Exception:
+            snapshot_download(REPO, local_dir=MODEL_DIR, token=token)
         sys.path.insert(0, str(MODEL_DIR))
         import torch
 

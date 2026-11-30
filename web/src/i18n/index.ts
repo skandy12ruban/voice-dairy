@@ -1,4 +1,5 @@
 import { useCallback } from 'react';
+import { langInfo } from '../lib/languages';
 import { useAppState } from '../lib/store';
 import en from './en.json';
 import ta from './ta.json';
@@ -16,5 +17,5 @@ export function useT() {
   const lang = useAppState().settings.appLang;
   const ui = DICTS[lang] ? lang : 'en';
   const t = useCallback((key: Key, vars?: Record<string, string | number>) => translate(ui, key, vars), [ui]);
-  return { t, lang: ui };
+  return { t, lang: ui, locale: langInfo(ui).bcp47 };
 }

@@ -2,9 +2,9 @@ import { useState } from 'react';
 import { ChevronLeft, Download, FileText, Heart, Pencil, Trash2, UserRound, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
-import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, SampleBadge, fmtDuration, toast } from '../components/ui';
+import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, fmtDuration, toast } from '../components/ui';
 import { getAudio } from '../lib/audioDb';
-import { EMOTIONS } from '../lib/memoryAI';
+import { EMOTIONS, textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { deleteMemory, deleteRecording, updateMemory, useAppState } from '../lib/store';
 import { speak } from '../lib/tts';
@@ -20,13 +20,13 @@ export function download(name: string, blob: Blob) {
 export function memoryToText(m: Memory) {
   return [
     m.ai.title, new Date(m.memoryDate).toLocaleString(), '',
-    m.editedTranscript ?? m.originalTranscript,
+    textOf(m),
     ...m.followUps.flatMap((f) => ['', `Q: ${f.question}`, `A: ${f.answer}`]),
   ].join('\n');
 }
 
 export function MemoryDetail({ id }: { id: string }) {
-  const { t, lang } = useT();
+  const { t, locale } = useT();
   const { memories } = useAppState();
   const m = memories.find((x) => x.id === id);
   const [editing, setEditing] = useState(false);
@@ -47,7 +47,7 @@ export function MemoryDetail({ id }: { id: string }) {
     );
   }
 
-  const text = m.editedTranscript ?? m.originalTranscript;
+  const text = textOf(m);
   const startEdit = () => { setTitle(m.ai.title); setBody(text); setEmotions(m.ai.emotions); setEditing(true); };
   const saveEdit = () => {
     updateMemory(m.id, {
@@ -86,24 +86,23 @@ export function MemoryDetail({ id }: { id: string }) {
           <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t('reflect.titleLabel')}
             className="rounded-xl border-[1.5px] border-line-strong bg-surface px-3 py-2 text-[1.75rem] font-bold text-ink outline-none focus:border-primary" />
         ) : <h1 className="m-0 text-[1.75rem] leading-tight font-bold">{m.ai.title}</h1>}
-        <span className="text-base text-muted">{new Date(m.memoryDate).toLocaleString(lang === 'ta' ? 'ta-IN' : 'en-IN', { dateStyle: 'full', timeStyle: 'short' })}</span>
+        <span className="text-base text-muted">{new Date(m.memoryDate).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' })}</span>
         <div className="mt-1 flex flex-wrap gap-2">
           {(editing ? EMOTIONS : m.ai.emotions).map((e) => editing ? (
             <button key={e} aria-pressed={emotions.includes(e)} onClick={() => setEmotions((x) => x.includes(e) ? x.filter((y) => y !== e) : [...x, e])}
-              className={`cursor-pointer rounded-full ${emotions.includes(e) ? '' : 'opacity-40'}`}><EmotionChip emotion={e} size="sm" /></button>
-          ) : <EmotionChip key={e} emotion={e} size="sm" />)}
+              className={`cursor-pointer rounded-full ${emotions.includes(e) ? '' : 'opacity-40'}`}><EmotionChip emotion={e} /></button>
+          ) : <EmotionChip key={e} emotion={e} />)}
           {m.ai.category && <Chip>{t(`cat.${m.ai.category}` as Key)}</Chip>}
           {m.ai.people.map((p) => <Chip key={p} tone="lav"><UserRound size={14} aria-hidden />{p}</Chip>)}
           {m.ai.place && <Chip>{m.ai.place}</Chip>}
-          {m.isSample && <SampleBadge />}
         </div>
       </div>
 
       <Card className="flex flex-col gap-3 p-4">
         {hasAudio ? <AudioPlayer audioId={m.audioId} onMissing={() => setAudioMissing(true)} />
-          : <p className="m-0 text-base text-muted">{m.isSample ? t('detail.sampleNote') : t('detail.noRecording')}{m.durationSec ? ` · ${fmtDuration(m.durationSec)}` : ''}</p>}
+          : <p className="m-0 text-base text-muted">{t('detail.noRecording')}{m.durationSec ? ` · ${fmtDuration(m.durationSec)}` : ''}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => speak(`${m.ai.title}. ${text}`, m.language)}><Volume2 size={18} aria-hidden />{t('detail.readText')}</Button>
+          <Button size="sm" onClick={() => speak(`${m.ai.title}. ${text}`)}><Volume2 size={18} aria-hidden />{t('detail.readText')}</Button>
         </div>
       </Card>
 
@@ -146,7 +145,7 @@ export function MemoryDetail({ id }: { id: string }) {
         <Button onClick={() => download(`${m.ai.title}.txt`, new Blob([memoryToText(m)], { type: 'text/plain' }))}><FileText size={18} aria-hidden />{t('detail.export')}</Button>
         {hasAudio && <Button onClick={downloadAudio}><Download size={18} aria-hidden />{t('detail.downloadAudio')}</Button>}
         {hasAudio && <Button variant="danger" onClick={() => setConfirm('recording')}>{t('detail.deleteRecording')}</Button>}
-        <Button variant="danger" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
+        <Button variant="danger" className="col-span-full" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
       </div>
 
       <ConfirmSheet open={confirm === 'memory'} title={t('detail.deleteTitle')} body={t('detail.deleteBody')} confirmLabel={t('c.delete')}

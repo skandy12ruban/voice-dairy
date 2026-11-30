@@ -1,4 +1,4 @@
-export type Engine = 'wispr' | 'local' | 'browser' | 'typed' | 'sample';
+export type Engine = 'wispr' | 'local' | 'browser' | 'typed';
 
 export type FollowUp = { question: string; answer: string; audioId?: string };
 
@@ -26,7 +26,6 @@ export type Memory = {
   audioId?: string;
   durationSec?: number;
   favourite: boolean;
-  isSample: boolean;
 };
 
 export type Settings = {

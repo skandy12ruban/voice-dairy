@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
-import { EmotionChip, Label, SampleBadge, fmtDuration } from '../components/ui';
-import { EMOTIONS } from '../lib/memoryAI';
+import { EmotionChip, Label, fmtDuration } from '../components/ui';
+import { EMOTIONS, searchText, textOf } from '../lib/memoryAI';
 import { useRoute } from '../lib/router';
 import { useAppState } from '../lib/store';
 import type { Memory } from '../lib/types';
@@ -12,8 +12,9 @@ import { streakDays } from './Home';
 type Filter = 'all' | 'favourites' | 'audio' | string; // or an emotion
 
 export function Memories() {
-  const { t, lang } = useT();
+  const { t, locale } = useT();
   const { memories } = useAppState();
+  const streak = streakDays(memories);
   const { query } = useRoute();
   const newId = query.get('new');
   const [tab, setTab] = useState<'timeline' | 'calendar'>('timeline');
@@ -21,7 +22,6 @@ export function Memories() {
   const [filter, setFilter] = useState<Filter>('all');
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
-  const locale = lang === 'ta' ? 'ta-IN' : 'en-IN';
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -30,8 +30,7 @@ export function Memories() {
       if (filter === 'audio' && !m.audioId) return false;
       if ((EMOTIONS as readonly string[]).includes(filter) && !m.ai.emotions.includes(filter)) return false;
       if (!needle) return true;
-      return [m.ai.title, m.originalTranscript, m.editedTranscript ?? '', m.ai.people.join(' '), m.ai.place ?? '', ...m.followUps.map((f) => f.answer)]
-        .join(' ').toLowerCase().includes(needle);
+      return searchText(m).includes(needle);
     });
   }, [memories, q, filter]);
 
@@ -98,7 +97,7 @@ export function Memories() {
         <MonthGrid month={month} memories={memories} selected={selectedDay} onSelect={setSelectedDay} locale={locale} />
       </div>
       <div className="flex flex-wrap items-center gap-2.5 text-[0.9375rem]">
-        {streakDays(memories) > 0 && <span className="rounded-full bg-sage px-3 py-1.5 font-bold text-sage-ink">{t('home.streak', { n: streakDays(memories) })}</span>}
+        {streak > 0 && <span className="rounded-full bg-sage px-3 py-1.5 font-bold text-sage-ink">{t('home.streak', { n: streak })}</span>}
         <span className="text-body">{t('mem.monthCount', { n: monthCount })}</span>
       </div>
       {selectedDay && (
@@ -135,13 +134,13 @@ function highlightText(text: string, needle: string) {
 }
 
 function Row({ m, highlight, needle = '' }: { m: Memory; highlight?: boolean; needle?: string }) {
-  const { t, lang } = useT();
+  const { t, locale } = useT();
   const d = new Date(m.memoryDate);
   return (
     <a href={`#/memory/${m.id}`}
       className={`flex gap-4 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
       <span className="hidden w-14 shrink-0 flex-col items-center pt-0.5 sm:flex">
-        <span className="text-[0.8125rem] font-bold uppercase text-muted">{d.toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', { weekday: 'short' })}</span>
+        <span className="text-[0.8125rem] font-bold uppercase text-muted">{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
         <span className="text-2xl font-bold">{d.getDate()}</span>
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-1.5">
@@ -149,12 +148,11 @@ function Row({ m, highlight, needle = '' }: { m: Memory; highlight?: boolean; ne
           <span className="text-lg font-bold">{m.ai.title}</span>
           {highlight && <span className="shrink-0 rounded-full bg-lav px-2.5 py-1 text-xs font-bold text-lav-ink">{t('mem.new')}</span>}
         </span>
-        <span className="line-clamp-2 text-base text-body">{highlightText(m.editedTranscript ?? m.originalTranscript, needle)}</span>
+        <span className="line-clamp-2 text-base text-body">{highlightText(textOf(m), needle)}</span>
         <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {m.ai.emotions[0] && <EmotionChip emotion={m.ai.emotions[0]} size="sm" />}
           {m.ai.category && <span>{t(`cat.${m.ai.category}` as Key)}</span>}
           {m.durationSec ? <span className="flex items-center gap-1">· <Mic size={14} aria-hidden />{fmtDuration(m.durationSec)}</span> : null}
-          {m.isSample && <SampleBadge />}
         </span>
       </span>
     </a>

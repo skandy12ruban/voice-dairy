@@ -22,7 +22,7 @@ const SPOKEN: Key[] = ['welcome.title', 'welcome.body', 'welcome.askContinue', '
 export default function App() {
   const { settings, draft } = useAppState();
   const { path } = useRoute();
-  const { t, lang } = useT();
+  const { t, lang, locale } = useT();
   const [draftAsked, setDraftAsked] = useState(false);
 
   // Once the voice model is ready, pre-generate this language's fixed phrases (cached on the server).
@@ -63,7 +63,7 @@ export default function App() {
     <>
       {content}
       <ProblemSheet open={showDraft} icon={<Mic size={28} />} title={t('p.unfinishedTitle')}
-        body={t('p.unfinished', { time: draft ? new Date(draft.createdAt).toLocaleTimeString(lang === 'ta' ? 'ta-IN' : 'en-IN', { hour: 'numeric', minute: '2-digit' }) : '' })}
+        body={t('p.unfinished', { time: draft ? new Date(draft.createdAt).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : '' })}
         actions={<>
           <Button variant="primary" onClick={() => { setDraftAsked(true); navigate('/record?resume=1'); }}>{t('c.continue')}</Button>
           <Button variant="danger" onClick={() => { setDraftAsked(true); discardDraft(); }}>{t('c.discard')}</Button>

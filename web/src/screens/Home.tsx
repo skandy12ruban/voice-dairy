@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { ChevronRight, Keyboard, Mic } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
-import { Card, EmotionChip, RecordButton, SampleBadge, fmtDuration } from '../components/ui';
+import { Card, EmotionChip, RecordButton, fmtDuration } from '../components/ui';
+import { textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { useAppState } from '../lib/store';
-import { speak } from '../lib/tts';
+import { say } from '../lib/tts';
 import type { Memory } from '../lib/types';
 
 const PROMPTS = 8;
@@ -20,7 +21,7 @@ export function streakDays(memories: Memory[], now = new Date()): number {
 }
 
 export function Home() {
-  const { t, lang } = useT();
+  const { t, locale } = useT();
   const { memories, settings } = useAppState();
   const [prompt, setPrompt] = useState(() => new Date().getDate() % PROMPTS);
   const hour = new Date().getHours();
@@ -35,7 +36,7 @@ export function Home() {
     <Page wide>
       <header className="flex items-center justify-between gap-4">
         <div>
-          <span className="text-[0.9375rem] text-muted">{new Date().toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+          <span className="text-[0.9375rem] text-muted">{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
           <h1 className="m-0 text-[1.625rem] font-bold tracking-tight lg:text-4xl">{greet}{settings.userName && `, ${settings.userName}`}</h1>
         </div>
         <a href="#/settings" aria-label={t('nav.settings')} className="flex size-12 items-center justify-center rounded-full bg-lav text-lg font-bold text-lav-ink no-underline lg:hidden">
@@ -49,7 +50,7 @@ export function Home() {
           <div className="flex flex-col items-center gap-2 lg:items-start">
             <span className="text-xl font-semibold lg:text-2xl">{t('home.prompt')}</span>
             <span className="text-lg font-bold text-primary lg:hidden">{t('home.tapToRecord')}</span>
-            {memories.every((m) => m.isSample) && <span className="text-base text-muted">{t('home.firstTime')}</span>}
+            {memories.length === 0 && <span className="text-base text-muted">{t('home.firstTime')}</span>}
             <a href="#/record?mode=type" className="flex min-h-11 items-center gap-1.5 text-base font-semibold text-primary">
               <Keyboard size={18} aria-hidden />{t('home.typeInstead')}
             </a>
@@ -64,7 +65,7 @@ export function Home() {
             <button onClick={() => navigate(`/record?auto=1&prompt=${prompt}`)} className="flex h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-[0.9375rem] font-semibold text-sage-ink cursor-pointer">
               <Mic size={16} aria-hidden />{t('home.answerByVoice')}
             </button>
-            <button onClick={() => { const n = (prompt + 1) % PROMPTS; setPrompt(n); if (settings.readAloud) speak(t(`prompt.${n}` as Key), lang); }}
+            <button onClick={() => { const n = (prompt + 1) % PROMPTS; setPrompt(n); say(t(`prompt.${n}` as Key)); }}
               className="h-11 rounded-full border-[1.5px] border-sage-ink/40 px-4 text-[0.9375rem] font-semibold text-sage-ink cursor-pointer">{t('home.newPrompt')}</button>
           </div>
         </section>
@@ -91,7 +92,7 @@ export function Home() {
 }
 
 export function MemoryCard({ m, highlight }: { m: Memory; highlight?: boolean }) {
-  const { t, lang } = useT();
+  const { t, locale } = useT();
   return (
     <a href={`#/memory/${m.id}`}
       className={`flex flex-col gap-2 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft lg:p-5 ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
@@ -100,13 +101,12 @@ export function MemoryCard({ m, highlight }: { m: Memory; highlight?: boolean })
         {highlight ? <span className="shrink-0 rounded-full bg-lav px-2.5 py-1 text-xs font-bold text-lav-ink">{t('mem.new')}</span>
           : <ChevronRight className="shrink-0 text-muted" size={20} aria-hidden />}
       </div>
-      <span className="line-clamp-2 text-base text-body">{m.editedTranscript ?? m.originalTranscript}</span>
+      <span className="line-clamp-2 text-base text-body">{textOf(m)}</span>
       <div className="flex flex-wrap items-center gap-2 text-sm text-muted">
         {m.ai.emotions[0] && <EmotionChip emotion={m.ai.emotions[0]} size="sm" />}
         {m.ai.category && <span>{t(`cat.${m.ai.category}` as Key)}</span>}
-        <span>· {new Date(m.memoryDate).toLocaleDateString(lang === 'ta' ? 'ta-IN' : 'en-IN', { day: 'numeric', month: 'short' })}</span>
-        {(m.audioId || m.isSample) && m.durationSec ? <span className="flex items-center gap-1"><Mic size={14} aria-hidden />{fmtDuration(m.durationSec)}</span> : null}
-        {m.isSample && <SampleBadge />}
+        <span>· {new Date(m.memoryDate).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}</span>
+        {m.audioId && m.durationSec ? <span className="flex items-center gap-1"><Mic size={14} aria-hidden />{fmtDuration(m.durationSec)}</span> : null}
       </div>
     </a>
   );

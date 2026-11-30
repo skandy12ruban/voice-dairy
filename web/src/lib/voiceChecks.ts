@@ -10,5 +10,3 @@ export function checkVoice(res: TranscribeResult, peak: number, avgRms: number):
   if (res.avgLogprob != null && res.avgLogprob < -1.0 && avgRms > 0.12) return 'noisy';
   return null;
 }
-
-export const unsureCount = (res: TranscribeResult) => res.words.filter((w) => w.p < UNSURE_P).length;

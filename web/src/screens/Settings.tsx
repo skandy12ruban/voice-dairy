@@ -4,7 +4,7 @@ import { type Key, useT } from '../i18n';
 import { Button, Card, ConfirmSheet, IconButton, Label, toast } from '../components/ui';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { navigate } from '../lib/router';
-import { deleteAll, removeSamples, resetSamples, startOver, updateSettings, useAppState } from '../lib/store';
+import { deleteAll, startOver, updateSettings, useAppState } from '../lib/store';
 import { engineStatus } from '../lib/transcribe';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
 import { download, memoryToText } from './MemoryDetail';
@@ -36,9 +36,8 @@ export function Settings() {
   }, []);
 
   const weekAgo = Date.now() - 7 * 864e5;
-  const savedThisWeek = memories.filter((m) => !m.isSample && +new Date(m.createdAt) > weekAgo).length;
+  const savedThisWeek = memories.filter((m) => +new Date(m.createdAt) > weekAgo).length;
   const rated = settings.helpfulYes + settings.helpfulNo;
-  const real = memories.filter((m) => !m.isSample);
 
   return (
     <div className="mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-10 pb-10 sm:px-8">
@@ -112,11 +111,9 @@ export function Settings() {
 
       <Card className="flex flex-col gap-2.5 p-4">
         <Label>{t('set.data')}</Label>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid gap-2.5 sm:grid-cols-2">
           <Button onClick={() => download('voice-diary.json', new Blob([JSON.stringify({ memories, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }))}>{t('set.exportJson')}</Button>
-          <Button onClick={() => download('voice-diary.txt', new Blob([real.concat(memories.filter((m) => m.isSample)).map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' }))}>{t('set.exportTxt')}</Button>
-          <Button onClick={() => { resetSamples(); toast(t('c.done')); }}>{t('set.resetSamples')}</Button>
-          <Button onClick={() => { removeSamples(); toast(t('c.done')); }}>{t('set.removeSamples')}</Button>
+          <Button onClick={() => download('voice-diary.txt', new Blob([memories.map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' }))}>{t('set.exportTxt')}</Button>
         </div>
         <Button variant="danger" onClick={() => setConfirmAll(true)}>{t('set.deleteAll')}</Button>
         <Button variant="danger" onClick={() => setConfirmStartOver(true)}>{t('set.startOver')}</Button>

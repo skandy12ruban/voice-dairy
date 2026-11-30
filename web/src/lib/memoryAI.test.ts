@@ -7,7 +7,7 @@ const NOW = new Date(2026, 10, 29, 20, 0); // Sun 29 Nov 2026
 function mem(id: string, date: Date, text: string): Memory {
   return {
     id, createdAt: date.toISOString(), memoryDate: date.toISOString(), language: 'ta', originalTranscript: text,
-    transcriptStatus: 'confirmed', engine: 'typed', followUps: [], ai: analyze(text), favourite: false, isSample: false,
+    transcriptStatus: 'confirmed', engine: 'typed', followUps: [], ai: analyze(text), favourite: false,
   };
 }
 

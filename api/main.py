@@ -1,6 +1,7 @@
 import base64
 import binascii
 import re
+import threading
 
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
@@ -12,7 +13,7 @@ app = FastAPI(title="Voice Diary API")
 
 @app.on_event("startup")
 def startup():
-    engines.threading.Thread(target=engines.warm_up, daemon=True).start()
+    threading.Thread(target=engines.warm_up, daemon=True).start()
 
 LANG_RE = re.compile(r"^[a-z]{2}$")
 
@@ -47,15 +48,19 @@ class AnalyzeIn(BaseModel):
     uiLang: str = Field(default="en", pattern=r"^[a-z]{2}$")
 
 
-@app.post("/api/analyze")
-def analyze(body: AnalyzeIn):
+def call_gemini(name: str, fn, *args):
     if not engines.gemini_key():
         raise HTTPException(503, "Gemini key not set")
     try:
-        return engines.analyze_gemini(body.text, body.uiLang)
+        return fn(*args)
     except Exception as e:  # quota, auth, network, bad JSON: the app falls back to on-device rules
-        engines.log.warning("Gemini analyze failed: %s", type(e).__name__)
+        engines.log.warning("Gemini %s failed: %s", name, type(e).__name__)
         raise HTTPException(502, "Gemini unavailable")
+
+
+@app.post("/api/analyze")
+def analyze(body: AnalyzeIn):
+    return call_gemini("analyze", engines.analyze_gemini, body.text, body.uiLang)
 
 
 class MemoryBrief(BaseModel):
@@ -76,10 +81,4 @@ class AnswerIn(BaseModel):
 
 @app.post("/api/answer")
 def answer(body: AnswerIn):
-    if not engines.gemini_key():
-        raise HTTPException(503, "Gemini key not set")
-    try:
-        return engines.answer_gemini(body.question, [m.model_dump() for m in body.memories], body.uiLang, body.today)
-    except Exception as e:
-        engines.log.warning("Gemini answer failed: %s", type(e).__name__)
-        raise HTTPException(502, "Gemini unavailable")
+    return call_gemini("answer", engines.answer_gemini, body.question, [m.model_dump() for m in body.memories], body.uiLang, body.today)

@@ -8,6 +8,20 @@ export type RecResult = { blob: Blob; durationSec: number; peak: number; avgRms:
 export type AutoStop = { silenceMs?: number; noSpeechMs?: number; maxMs?: number; onAuto: (heardSpeech: boolean) => void };
 
 const BARS = 32;
+const quiet = () => Array<number>(BARS).fill(0);
+
+/** Live input levels as a tiny store: only the <Waveform> that subscribes re-renders, not the whole screen. */
+export type Meter = { get: () => number[]; subscribe: (fn: () => void) => () => void };
+
+function createMeter() {
+  let levels = quiet();
+  const subs = new Set<() => void>();
+  return {
+    get: () => levels,
+    subscribe: (fn: () => void) => { subs.add(fn); return () => { subs.delete(fn); }; },
+    set: (next: number[]) => { levels = next; subs.forEach((fn) => fn()); },
+  };
+}
 
 export const canRecord = () => typeof window !== 'undefined' && !!navigator.mediaDevices?.getUserMedia && typeof MediaRecorder !== 'undefined';
 
@@ -16,7 +30,7 @@ export function useRecorder() {
   const [state, setState] = useState<RecState>('idle');
   const [error, setError] = useState<RecError>(null);
   const [elapsed, setElapsed] = useState(0);
-  const [levels, setLevels] = useState<number[]>(() => Array(BARS).fill(0));
+  const [meter] = useState(createMeter);
 
   const r = useRef({
     stream: null as MediaStream | null, rec: null as MediaRecorder | null, ctx: null as AudioContext | null,
@@ -84,8 +98,8 @@ export function useRecorder() {
         }
         if (now - x.lastBar > 90) {
           x.lastBar = now;
-          setLevels((l) => [...l.slice(1), Math.min(1, rms * 6)]);
-          setElapsed((now - x.startedAt - x.pausedMs) / 1000);
+          meter.set([...meter.get().slice(1), Math.min(1, rms * 6)]);
+          setElapsed(Math.floor((now - x.startedAt - x.pausedMs) / 1000)); // whole seconds: re-renders once a second
         }
       }
       x.raf = requestAnimationFrame(tick);
@@ -114,18 +128,18 @@ export function useRecorder() {
       rec.onstop = () => {
         const blob = new Blob(x.chunks, { type: rec.mimeType || 'audio/webm' });
         const result = { blob, durationSec, peak: x.peak, avgRms: x.rmsN ? x.rmsSum / x.rmsN : 0 };
-        cleanup(); setState('idle'); setLevels(Array(BARS).fill(0));
+        cleanup(); setState('idle'); meter.set(quiet());
         resolve(result);
       };
       rec.stop();
     });
-  }, [cleanup]);
+  }, [cleanup, meter]);
 
   const cancel = useCallback(() => {
     const x = r.current;
     if (x.rec && x.rec.state !== 'inactive') { x.rec.onstop = null; x.rec.stop(); }
-    cleanup(); setState('idle'); setElapsed(0); setLevels(Array(BARS).fill(0));
-  }, [cleanup]);
+    cleanup(); setState('idle'); setElapsed(0); meter.set(quiet());
+  }, [cleanup, meter]);
 
-  return { state, error, elapsed, levels, start, pause, resume, stop, cancel, setError };
+  return { state, error, elapsed, meter, start, pause, resume, stop, cancel, setError };
 }

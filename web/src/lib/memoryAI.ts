@@ -196,7 +196,7 @@ export function answer(question: string, memories: Memory[], now = new Date()): 
       return true;
     })
     .map((m) => {
-      const hay = [m.ai.title, m.originalTranscript, m.editedTranscript ?? '', m.ai.people.join(' '), m.ai.place ?? '', ...m.followUps.map((f) => f.answer)].join(' ').toLowerCase();
+      const hay = searchText(m);
       return { m, score: words.filter((w) => hay.includes(w)).length };
     });
 
@@ -208,3 +208,10 @@ export function answer(question: string, memories: Memory[], now = new Date()): 
     .map((s) => s.m);
   return { range, emotion, category, matches };
 }
+
+/** A memory's current text: the user's edit, else what was transcribed. */
+export const textOf = (m: Memory) => m.editedTranscript ?? m.originalTranscript;
+
+/** Everything searchable about a memory, lowercased — shared by timeline search and Ask. */
+export const searchText = (m: Memory) =>
+  [m.ai.title, m.originalTranscript, m.editedTranscript ?? '', m.ai.people.join(' '), m.ai.place ?? '', ...m.followUps.map((f) => f.answer)].join(' ').toLowerCase();

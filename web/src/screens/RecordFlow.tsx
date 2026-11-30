@@ -14,7 +14,7 @@ import { useRecorder } from '../lib/recorder';
 import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
 import { TranscribeError, transcribeBlob } from '../lib/transcribe';
-import { speak, stopSpeaking, voiceLangFor } from '../lib/tts';
+import { say, stopSpeaking } from '../lib/tts';
 import type { AIResult, Engine, FollowUp } from '../lib/types';
 import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
 
@@ -22,10 +22,8 @@ type Step = 'record' | 'processing' | 'confirm' | 'reflect' | 'review';
 type Problem = 'silence' | 'noisy' | 'network' | 'audio' | 'denied' | 'unsupported' | null;
 type EngineNote = Engine | 'fallback';
 
-const DEMO_TEXT = 'Today office la romba nalla day. My team appreciated my presentation.';
-
 export function RecordFlow() {
-  const { t, lang: uiLang } = useT();
+  const { t, lang: uiLang, locale } = useT();
   const { settings } = useAppState();
   const { query } = useRoute();
   const rec = useRecorder();
@@ -106,10 +104,9 @@ export function RecordFlow() {
     if (!res) return;
     const id = newId();
     setStep('processing'); setStage(0);
-    try {
-      await putAudio(id, res.blob);
-      setDraft({ audioId: id, durationSec: res.durationSec, createdAt: new Date().toISOString() });
-    } catch { /* storage full: still try to transcribe */ }
+    putAudio(id, res.blob)
+      .then(() => setDraft({ audioId: id, durationSec: res.durationSec, createdAt: new Date().toISOString() }))
+      .catch(() => { /* storage full: still transcribe */ });
     setAudio({ id, blob: res.blob, durationSec: res.durationSec });
     const s = { peak: res.peak, avgRms: res.avgRms };
     setStats(s);
@@ -131,6 +128,9 @@ export function RecordFlow() {
     }
   }
 
+  const typeLive = () => startTyped(liveFinal, liveFinal ? 'browser' : 'typed');
+  const applyWords = (w: { w: string; p: number }[]) => { setWords(w); setText(w.map((x) => x.w).join(' ')); setFixIdx(null); };
+
   function startTyped(initial: string, eng: EngineNote) {
     setProblem(null); setText(initial); setWords([]); setEngine(eng); setEditing(true); setStep('confirm');
   }
@@ -148,7 +148,6 @@ export function RecordFlow() {
   }
 
   async function toReflect() {
-    voice.cancel(); stopSpeaking();
     setStep('processing'); setStage(2);
     const { ai: result, questions: qs } = await understand(text, uiLang);
     setAi(result); setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText(''); setFuAudioId(undefined);
@@ -171,7 +170,7 @@ export function RecordFlow() {
   // ---------- hands-free conversation ----------
   async function askConfirm() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs);
+    const heard = await voice.listen(listenLangs).catch(() => null);
     if (heard === undefined) return; // cancelled
     const intent = intentOf(heard?.text, ['yes', 'no', 'again', 'edit']);
     if (intent === 'yes') toReflect();
@@ -182,7 +181,7 @@ export function RecordFlow() {
 
   async function askFollowUp() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 });
+    const heard = await voice.listen(listenLangs, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
     if (heard === undefined) return;
     if (!heard || (heard.text.split(/\s+/).length <= 3 && intentOf(heard.text, ['skip', 'no']))) { nextQuestion(true); return; }
     const id = newId();
@@ -192,28 +191,28 @@ export function RecordFlow() {
 
   async function askSave() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs);
+    const heard = await voice.listen(listenLangs).catch(() => null);
     if (heard === undefined) return;
     const intent = intentOf(heard?.text, ['yes', 'no', 'edit']);
     if (intent === 'yes') save();
     else if (intent === 'edit') { setEditing(true); setStep('confirm'); }
-    else if (intent === 'no') { setVoiceMsg(t('review.notSaved')); if (settings.readAloud) speak(t('review.notSaved'), uiLang); }
+    else if (intent === 'no') { setVoiceMsg(t('review.notSaved')); say(t('review.notSaved')); }
     else setVoiceMsg(t('voice.didntCatch'));
   }
 
   // Each step is read aloud. The mic only opens when the person taps it (tap to talk). Leaving the step stops speech.
   useEffect(() => {
     let live = true;
-    const say = async (s: string, l = uiLang) => { if (live && settings.readAloud) await speak(s, l); return live; };
+    const talk = async (s: string) => { if (live) await say(s); return live; };
     (async () => {
       if (step === 'confirm' && !editing && text.trim()) {
-        if (!(await say(t('confirm.readBack'))) || !(await say(text, voiceLangFor(text)))) return;
-        await say(`${t('confirm.title')} ${t('confirm.voiceHint')}`);
+        if (!(await talk(t('confirm.readBack'))) || !(await talk(text))) return;
+        await talk(`${t('confirm.title')} ${t('confirm.voiceHint')}`);
       } else if (step === 'reflect' && ai) {
         const q = questions[fuIdx];
-        await say(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`);
+        await talk(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`);
       } else if (step === 'review' && ai) {
-        await say(`${t('review.ready')} ${t('review.askSave')} ${t('review.voiceHint')}`);
+        await talk(`${t('review.ready')} ${t('review.askSave')} ${t('review.voiceHint')}`);
       }
     })();
     return () => { live = false; voice.cancel(); stopSpeaking(); };
@@ -227,7 +226,7 @@ export function RecordFlow() {
       id, createdAt: now.toISOString(), memoryDate: memoryDateFrom(text, now).toISOString(),
       language: detected ?? settings.speechLang, originalTranscript: text.trim(), transcriptStatus: 'confirmed',
       engine: engine === 'fallback' ? 'local' : engine, followUps: answers, ai: { ...ai, summary: summarize(text) },
-      audioId: audio?.id, durationSec: audio?.durationSec, favourite: false, isSample: false,
+      audioId: audio?.id, durationSec: audio?.durationSec, favourite: false,
     });
     setDraft(null);
     toast(t('review.saved'));
@@ -260,8 +259,10 @@ export function RecordFlow() {
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[640px] flex-col gap-5 px-5 pt-10 pb-8 sm:px-8">
       {step === 'record' && (
-        <div className="flex flex-1 flex-col items-center gap-5 text-center"
-          style={{ background: 'linear-gradient(180deg, var(--color-lav-soft) 0%, transparent 60%)' }}>
+        <div className="flex flex-1 flex-col items-center gap-5 text-center">
+          {/* full-bleed wash so the tint has no hard box edges */}
+          <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[60dvh]"
+            style={{ background: 'linear-gradient(180deg, var(--color-lav-soft) 0%, transparent 100%)' }} />
           <div className="flex w-full items-center justify-between">
             <Button size="sm" onClick={() => (recording && rec.elapsed > 5 ? setConfirmCancel(true) : cancelRecording())}><X size={20} aria-hidden />{t('c.cancel')}</Button>
             {recording && (
@@ -282,7 +283,7 @@ export function RecordFlow() {
           {recording ? (
             <>
               <span className="text-[2.75rem] font-bold tabular-nums" aria-live="off">{fmtDuration(rec.elapsed)}</span>
-              <Waveform levels={rec.levels} />
+              <Waveform meter={rec.meter} />
               {live && (
                 <div className="w-full rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">
                   <Label>{t('rec.liveText')}</Label>{live}
@@ -352,7 +353,7 @@ export function RecordFlow() {
             </div>
           )}
           {engineLine}
-          {!editing && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('confirm.voiceShort')} message={voiceMsg} onMic={askConfirm} onDone={voice.finish} />}
+          {!editing && <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('confirm.voiceShort')} message={voiceMsg} onMic={askConfirm} onDone={voice.finish} />}
           <div className="flex-1" />
           <div className="flex flex-col gap-3">
             <Button variant="primary" size="lg" disabled={!text.trim()} onClick={toReflect}><Check aria-hidden />{t('confirm.yes')}</Button>
@@ -412,7 +413,7 @@ export function RecordFlow() {
             {fuIdx >= questions.length && <Bubble soft>{t('reflect.done')}</Bubble>}
           </div>
 
-          {fuIdx < questions.length && <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('reflect.voiceShort')} message={voiceMsg} onMic={askFollowUp} onDone={voice.finish} />}
+          {fuIdx < questions.length && <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('reflect.voiceShort')} message={voiceMsg} onMic={askFollowUp} onDone={voice.finish} />}
           {fuIdx < questions.length ? (
             <div className="flex flex-col gap-3">
               <textarea value={fuText} onChange={(e) => setFuText(e.target.value)} rows={2} placeholder={t('reflect.answerPlaceholder')} aria-label={t('reflect.answerPlaceholder')}
@@ -441,7 +442,7 @@ export function RecordFlow() {
           <Card className="flex flex-col gap-3.5 p-5">
             <div>
               <h2 className="m-0 text-[1.375rem] font-bold">{ai.title}</h2>
-              <span className="text-[0.9375rem] text-muted">{new Date().toLocaleString(uiLang === 'ta' ? 'ta-IN' : 'en-IN', { dateStyle: 'medium', timeStyle: 'short' })}{audio && ` · ${fmtDuration(audio.durationSec)}`}</span>
+              <span className="text-[0.9375rem] text-muted">{new Date().toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}{audio && ` · ${fmtDuration(audio.durationSec)}`}</span>
             </div>
             {audio && <AudioPlayer blob={audio.blob} compact />}
             <div className="flex flex-wrap gap-2">
@@ -455,7 +456,7 @@ export function RecordFlow() {
             ))}
             <div className="rounded-2xl bg-soft px-3.5 py-3"><Label>{t('review.summary')}</Label><p className="m-0 mt-1 text-base text-body">{summarize(text)}</p></div>
           </Card>
-          <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('review.voiceShort')} message={voiceMsg} onMic={askSave} onDone={voice.finish} />
+          <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('review.voiceShort')} message={voiceMsg} onMic={askSave} onDone={voice.finish} />
           <div className="flex-1" />
           <div className="flex flex-col gap-3">
             <Button variant="primary" size="lg" onClick={save}><Check aria-hidden />{t('review.saveMemory')}</Button>
@@ -469,28 +470,27 @@ export function RecordFlow() {
 
       {/* ---------- sheets ---------- */}
       <ProblemSheet open={problem === 'silence'} icon={<VolumeX size={28} />} title={t('p.silenceTitle')} body={t('p.silence')}
-        actions={<><Button variant="primary" onClick={recordAgain}>{t('c.tryAgain')}</Button><Button onClick={() => startTyped(liveFinal, liveFinal ? 'browser' : 'typed')}>{t('c.typeInstead')}</Button></>} />
+        actions={<><Button variant="primary" onClick={recordAgain}>{t('c.tryAgain')}</Button><Button onClick={typeLive}>{t('c.typeInstead')}</Button></>} />
       <ProblemSheet open={problem === 'noisy'} icon={<AudioLines size={28} />} title={t('p.noisyTitle')} body={t('p.noisy')}
         actions={<><Button variant="primary" onClick={recordAgain}>{t('confirm.recordAgain')}</Button><Button onClick={() => { setProblem(null); setEditing(false); setStep('confirm'); }}>{t('p.keepEdit')}</Button></>} />
       <ProblemSheet open={problem === 'network'} icon={<WifiOff size={28} />} title={t('p.networkTitle')} body={t('p.network')}
-        actions={<><Button variant="primary" onClick={() => audio && runTranscribe(audio.blob, stats)}>{t('c.retry')}</Button><Button onClick={() => startTyped(liveFinal, liveFinal ? 'browser' : 'typed')}>{t('c.typeInstead')}</Button></>} />
+        actions={<><Button variant="primary" onClick={() => audio && runTranscribe(audio.blob, stats)}>{t('c.retry')}</Button><Button onClick={typeLive}>{t('c.typeInstead')}</Button></>} />
       <ProblemSheet open={problem === 'audio'} icon={<AudioLines size={28} />} title={t('p.audioTitle')} body={t('p.audio')}
-        actions={<><Button variant="primary" onClick={recordAgain}>{t('confirm.recordAgain')}</Button><Button onClick={() => startTyped(liveFinal, liveFinal ? 'browser' : 'typed')}>{t('c.typeInstead')}</Button></>} />
+        actions={<><Button variant="primary" onClick={recordAgain}>{t('confirm.recordAgain')}</Button><Button onClick={typeLive}>{t('c.typeInstead')}</Button></>} />
       <ProblemSheet open={problem === 'denied'} icon={<MicOff size={28} />} title={t('p.deniedTitle')} body={t('p.denied')}
         onClose={() => { setProblem(null); rec.setError(null); }}
         actions={<Button variant="primary" onClick={() => { rec.setError(null); startTyped('', 'typed'); }}>{t('c.typeInstead')}</Button>} />
       <ProblemSheet open={problem === 'unsupported'} icon={<Mic size={28} />} title={t('p.unsupportedTitle')} body={t('p.unsupported')}
         onClose={() => { setProblem(null); rec.setError(null); }}
-        actions={<><Button variant="primary" onClick={() => { rec.setError(null); startTyped('', 'typed'); }}>{t('c.typeInstead')}</Button>
-          <Button onClick={() => { rec.setError(null); setText(DEMO_TEXT); setWords([]); setEngine('sample'); setEditing(false); setProblem(null); setStep('confirm'); }}>{t('p.demo')}</Button></>} />
+        actions={<Button variant="primary" onClick={() => { rec.setError(null); startTyped('', 'typed'); }}>{t('c.typeInstead')}</Button>} />
 
       <Sheet open={fixIdx !== null} onClose={() => setFixIdx(null)} label={t('confirm.fixWord')}>
         <h2 className="m-0 mb-3 text-xl font-bold">{t('confirm.fixWord')}</h2>
         <input value={fixValue} onChange={(e) => setFixValue(e.target.value)} autoFocus aria-label={t('confirm.fixWord')}
           className="mb-4 w-full rounded-2xl border-[1.5px] border-line-strong bg-surface p-3.5 text-xl text-ink outline-none focus:border-primary" />
         <div className="grid grid-cols-2 gap-3">
-          <Button variant="danger" onClick={() => { const w = words.filter((_, i) => i !== fixIdx); setWords(w); setText(w.map((x) => x.w).join(' ')); setFixIdx(null); }}>{t('confirm.removeWord')}</Button>
-          <Button variant="primary" onClick={() => { const w = words.map((x, i) => (i === fixIdx ? { w: fixValue.trim(), p: 1 } : x)).filter((x) => x.w); setWords(w); setText(w.map((x) => x.w).join(' ')); setFixIdx(null); }}>{t('c.save')}</Button>
+          <Button variant="danger" onClick={() => applyWords(words.filter((_, i) => i !== fixIdx))}>{t('confirm.removeWord')}</Button>
+          <Button variant="primary" onClick={() => applyWords(words.map((x, i) => (i === fixIdx ? { w: fixValue.trim(), p: 1 } : x)).filter((x) => x.w))}>{t('c.save')}</Button>
         </div>
       </Sheet>
 

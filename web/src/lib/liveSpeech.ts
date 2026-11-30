@@ -12,7 +12,6 @@ type SR = {
 const Ctor = (): (new () => SR) | undefined =>
   typeof window === 'undefined' ? undefined : ((window as any).SpeechRecognition ?? (window as any).webkitSpeechRecognition);
 
-export const liveSpeechSupported = () => !!Ctor();
 
 export function startLiveSpeech(lang: string, onText: (finalText: string, interim: string) => void) {
   const C = Ctor();

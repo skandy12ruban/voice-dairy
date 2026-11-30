@@ -7,14 +7,14 @@ import { useListen } from '../lib/useListen';
 import { LANGUAGES, UI_LANGS, langInfo } from '../lib/languages';
 import { useRecorder } from '../lib/recorder';
 import { navigate } from '../lib/router';
-import { getState, updateSettings, useAppState } from '../lib/store';
+import { updateSettings, useAppState } from '../lib/store';
 import { transcribeBlob } from '../lib/transcribe';
-import { speak, stopSpeaking } from '../lib/tts';
+import { say, speak, stopSpeaking } from '../lib/tts';
 
 type Phase = 'idle' | 'listening' | 'detecting' | 'detected' | 'failed';
 
 export function Welcome() {
-  const { t, lang } = useT();
+  const { t } = useT();
   const { settings } = useAppState();
   const rec = useRecorder();
   const [phase, setPhase] = useState<Phase>('idle');
@@ -56,27 +56,26 @@ export function Welcome() {
   async function converse(code: string) {
     const id = ++convo.current;
     const alive = () => convo.current === id;
-    const talk = async (text: string, l: string) => { if (alive() && getState().settings.readAloud) await speak(text, l); return alive(); };
+    const talk = async (text: string) => { if (alive()) await say(text); return alive(); };
     let ui = UI_LANGS.includes(code) ? code : 'en';
     if (code !== 'en' && UI_LANGS.includes(code)) {
-      await talk(translate(ui, 'welcome.askContinue', { lang: langInfo(code).native }), ui);
+      await talk(translate(ui, 'welcome.askContinue', { lang: langInfo(code).native }));
     } else if (code !== 'en') {
-      await talk(translate('en', 'welcome.needsKey', { lang: langInfo(code).english }), 'en');
+      await talk(translate('en', 'welcome.needsKey', { lang: langInfo(code).english }));
     }
   }
 
   /** After a tap: hear "yes" / "English" and set the app language. Recording still waits for Start Recording. */
   async function answerContinue() {
     if (!heard) return;
-    stopSpeaking();
-    const reply = await voice.listen([heard, 'en'], { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 });
+    const reply = await voice.listen([heard, 'en'], { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 }).catch(() => null);
     if (reply === undefined) return;
     const intent = intentOf(reply?.text, ['english', 'no', 'yes', 'native']);
     if (!intent) return;
     const ui = intent === 'english' || intent === 'no' ? 'en' : heard;
     setUiPick(ui);
     updateSettings({ appLang: ui });
-    if (getState().settings.readAloud) speak(translate(ui, 'welcome.letsBegin'), ui);
+    say(translate(ui, 'welcome.letsBegin'));
   }
 
   function stopConversation() { convo.current++; voice.cancel(); stopSpeaking(); }
@@ -114,7 +113,7 @@ export function Welcome() {
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-on-primary"><Mic size={22} aria-hidden /></span>
           <span className="text-xl font-bold">{t('app.name')}</span>
         </div>
-        <Button size="sm" onClick={() => speak(`${t('welcome.title')} ${t('welcome.body')}`, lang)}><Volume2 size={20} aria-hidden />{t('c.readAloud')}</Button>
+        <Button size="sm" onClick={() => speak(`${t('welcome.title')} ${t('welcome.body')}`)}><Volume2 size={20} aria-hidden />{t('c.readAloud')}</Button>
       </div>
 
       <div className="flex flex-col gap-3">
@@ -134,7 +133,7 @@ export function Welcome() {
             {phase === 'listening' ? t('welcome.listening') : phase === 'detecting' ? t('welcome.detecting') : t('welcome.tapOnce')}
           </span>
         </div>
-        {phase === 'listening' && <Waveform levels={rec.levels.slice(-24)} height={40} />}
+        {phase === 'listening' && <Waveform meter={rec.meter} bars={24} height={40} />}
 
         {phase === 'failed' && <p className="m-0 rounded-2xl bg-warn px-4 py-3 text-base text-warn-ink">{t('welcome.detectFailed')}</p>}
 
@@ -149,7 +148,7 @@ export function Welcome() {
         )}
 
         {phase === 'detected' && heard && heard !== 'en' && UI_LANGS.includes(heard) && (
-          <VoiceBar phase={voice.phase} levels={voice.levels} hint={t('welcome.askContinue', { lang: native?.native ?? '' })} message={null} onMic={answerContinue} onDone={voice.finish} />
+          <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('welcome.askContinue', { lang: native?.native ?? '' })} message={null} onMic={answerContinue} onDone={voice.finish} />
         )}
         {phase === 'detected' && (
           <div className="flex flex-col gap-2">

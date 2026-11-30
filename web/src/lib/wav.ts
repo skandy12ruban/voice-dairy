@@ -1,14 +1,8 @@
 // Convert a MediaRecorder blob (webm/ogg/mp4) to 16 kHz mono 16-bit WAV, base64 — the format the
 // speech engines expect — entirely in the browser, so the server needs no ffmpeg.
 export async function blobToWav16kBase64(blob: Blob): Promise<string> {
-  const ctx = new AudioContext();
-  let decoded: AudioBuffer;
-  try {
-    decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
-  } finally {
-    ctx.close().catch(() => {});
-  }
   const rate = 16000;
+  const decoded = await new OfflineAudioContext(1, 1, rate).decodeAudioData(await blob.arrayBuffer());
   const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
   const src = offline.createBufferSource();
   src.buffer = decoded;
