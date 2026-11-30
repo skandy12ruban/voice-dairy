@@ -37,15 +37,7 @@ Open **http://localhost:3000** in **Chrome or Edge**. Use `localhost`, not a LAN
 
 ## How speech works
 
-```
-Browser ── MediaRecorder (webm) ─► converted to 16 kHz WAV in the browser ─► POST /api/transcribe
-                                                                              │
-                                    WISPR_FLOW_API_KEY set? ── yes ─► Wispr Flow API (text + detected_language)
-                                                              │                │ fails (401/5xx/network)
-                                                              no               ▼
-                                                              └──────► faster-whisper (local, CPU): language ID + transcript
-                                                                       + word confidence, no-speech and noise scores
-```
+![How speech works: record, transcribe, confirm, understand, save](docs/speech-flow.svg)
 
 - **Wispr Flow** is the primary engine for transcription and language detection (`api/engines.py`, `transcribe_wispr`). The Wispr Flow API is invite-only, and **this integration hasn't been tested against a live key yet**: we're waiting for API access. It follows the documented REST contract (`POST /api/v1/dash/api`, base64 16 kHz WAV, `language` candidates, response `text` + `detected_language`). Set `WISPR_FLOW_API_KEY` in `.env` to turn it on.
 - **Fallback:** `faster-whisper small` runs locally inside the `api` container. It needs no key and sends nothing to third parties.
@@ -62,6 +54,8 @@ Browser ── MediaRecorder (webm) ─► converted to 16 kHz WAV in the browse
 - Speed on a laptop CPU, 8 flow-matching steps: the first sentence starts in about 5–6 s, later sentences stream as they play, and cached phrases are instant.
 
 ## Architecture
+
+![Architecture: browser, web (nginx), api and tts containers, optional outside services](docs/architecture.svg)
 
 ```
 docker-compose.yml
