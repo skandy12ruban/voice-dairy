@@ -5,3 +5,4 @@ dev-dist/
 __pycache__/
 .pytest_cache/
 *.pyc
+brag-output/

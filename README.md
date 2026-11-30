@@ -122,5 +122,5 @@ docker compose run --rm --no-deps api python -m pytest -q  # API: silence, Wispr
 - **CPU speed:** the local model takes a few seconds per recording on a laptop. Set `WHISPER_MODEL=base` for faster but less accurate results.
 - **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript comes from our own server.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
-- **Accounts:** there are none. Everything is stored on the device. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
+- **Accounts:** there are none. Everything is stored on the device (the app asks the browser to keep it). Back up with Settings → *Export all (JSON)* and restore on another device with *Restore from backup*; recordings aren't in the backup. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
 - **Hindi and other languages** are transcribed in their own script by the local model and can contain spelling mistakes. The English-letters fix needs a Gemini key and can miss a word now and then.

@@ -4,7 +4,7 @@ import { type Key, useT } from '../i18n';
 import { Button, Card, ConfirmSheet, IconButton, Label, toast } from '../components/ui';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { navigate } from '../lib/router';
-import { deleteAll, startOver, updateSettings, useAppState } from '../lib/store';
+import { deleteAll, importMemories, startOver, updateSettings, useAppState } from '../lib/store';
 import { engineStatus } from '../lib/transcribe';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
 import { download, memoryToText } from './MemoryDetail';
@@ -115,6 +115,20 @@ export function Settings() {
           <Button onClick={() => download('voice-diary.json', new Blob([JSON.stringify({ memories, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }))}>{t('set.exportJson')}</Button>
           <Button onClick={() => download('voice-diary.txt', new Blob([memories.map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' }))}>{t('set.exportTxt')}</Button>
         </div>
+        <label className="press inline-flex min-h-14 cursor-pointer items-center justify-center rounded-[18px] border-[1.5px] border-line-strong bg-surface px-5 text-[1.0625rem] font-semibold text-ink hover:bg-soft focus-within:outline-2 focus-within:outline-primary">
+          {t('set.importJson')}
+          <input type="file" accept="application/json,.json" className="sr-only" onChange={async (e) => {
+            const file = e.target.files?.[0];
+            e.target.value = '';
+            if (!file) return;
+            try {
+              toast(t('set.imported', { n: importMemories(JSON.parse(await file.text())) }));
+            } catch {
+              toast(t('set.importFailed'));
+            }
+          }} />
+        </label>
+        <p className="m-0 text-sm text-muted">{t('set.importNote')}</p>
         <Button variant="danger" onClick={() => setConfirmAll(true)}>{t('set.deleteAll')}</Button>
         <Button variant="danger" onClick={() => setConfirmStartOver(true)}>{t('set.startOver')}</Button>
       </Card>
