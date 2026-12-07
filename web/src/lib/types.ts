@@ -39,7 +39,6 @@ export type Settings = {
   textSize: 'md' | 'lg' | 'xl';
   theme: 'light' | 'dark';
   readAloud: boolean;
-  handsFree: boolean;
   userName: string;
   asked: number;
   helpfulYes: number;
@@ -56,6 +55,7 @@ export type TranscribeResult = {
   words: { w: string; p: number }[];
   silent: boolean;
   languageProb?: number;
+  mixed?: boolean; // Tanglish: said in English letters, spoken language is Tamil
   noSpeechProb?: number;
   avgLogprob?: number | null;
   fallbackReason?: string;

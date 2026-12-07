@@ -39,7 +39,7 @@ def test_no_key_uses_local_engine(monkeypatch):
 def test_wispr_failure_falls_back_to_local(monkeypatch):
     monkeypatch.setenv("WISPR_FLOW_API_KEY", "fl-test")
     monkeypatch.setattr(engines, "transcribe_wispr", lambda *a: (_ for _ in ()).throw(RuntimeError("401")))
-    monkeypatch.setattr(engines, "transcribe_local", lambda s, c: {"text": "vanakkam", "engine": "local"})
+    monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None: {"text": "vanakkam", "engine": "local"})
     tone = 0.3 * np.sin(np.linspace(0, 2000, 16000))
     r = client.post("/api/transcribe", json={"audio": b64(tone), "languages": ["ta", "en"]})
     assert r.json() == {"text": "vanakkam", "engine": "local", "fallbackReason": "wispr_unavailable"}
@@ -189,3 +189,100 @@ def test_errors_never_echo_user_text():
     import main
     r = TestClient(main.app).post("/api/analyze", json={"text": "secret diary " * 2000, "replyLang": "ta"})
     assert r.status_code == 422 and "secret diary" not in r.text
+def test_garbage_audio_is_400_not_500():
+    r = client.post("/api/transcribe", json={"audio": base64.b64encode(b"abc").decode()})
+    assert r.status_code == 400
+
+
+def test_language_code_with_trailing_newline_is_rejected():
+    assert client.post("/api/transcribe", json={"audio": b64(np.zeros(160)), "languages": ["en\n"]}).status_code == 400
+
+
+def test_quiet_speech_is_not_dropped_as_silence(monkeypatch):
+    monkeypatch.delenv("WISPR_FLOW_API_KEY", raising=False)
+    monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None: {"text": "hello", "engine": "local"})
+    quiet = 0.01 * np.sin(np.linspace(0, 2000, 16000))  # peak 0.01: quiet speaker, still above the mic noise floor
+    assert client.post("/api/transcribe", json={"audio": b64(quiet)}).json()["text"] == "hello"
+
+
+def test_overlong_audio_is_rejected_before_decoding():
+    r = client.post("/api/transcribe", json={"audio": b64(np.zeros(16000 * (engines.MAX_AUDIO_S + 1)))})
+    assert r.status_code == 400 and "longer" in r.json()["detail"]
+
+
+def test_busy_server_sheds_load_with_503(monkeypatch):
+    import main
+    monkeypatch.setattr(main, "busy", main.threading.BoundedSemaphore(0))
+    r = client.post("/api/transcribe", json={"audio": b64(np.zeros(160))})
+    assert r.status_code == 503 and r.headers["retry-after"] == "5"
+
+
+def test_local_model_loads_once_under_concurrency(monkeypatch):
+    import threading, time, faster_whisper
+    loads = []
+    monkeypatch.setattr(faster_whisper, "WhisperModel", lambda *a, **k: (loads.append(1), time.sleep(0.2))[0])
+    engines._load_model.cache_clear()
+    ts = [threading.Thread(target=engines.local_model) for _ in range(5)]
+    [t.start() for t in ts]; [t.join() for t in ts]
+    engines._load_model.cache_clear()
+    assert len(loads) == 1
+
+
+def test_gemini_tries_next_model_when_one_returns_no_candidates(monkeypatch):
+    import httpx, json
+    monkeypatch.setenv("GEMINI_API_KEY", "k")
+    calls = []
+
+    def handler(req):
+        calls.append(1)
+        if len(calls) == 1:
+            return httpx.Response(200, json={"candidates": []})  # safety block / empty
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": json.dumps({"ok": 1})}]}}]})
+
+    monkeypatch.setattr(engines, "http", httpx.Client(transport=httpx.MockTransport(handler)))
+    assert engines.gemini_json("s", "u", {}) == {"ok": 1} and len(calls) == 2
+
+
+def test_answer_memory_ids_are_deduped_and_checked(monkeypatch):
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: {"answer": "x", "memoryIds": ["m1", "ghost", "m1"]})
+    out = engines.answer_gemini("q", [{"id": "m1", "date": "d", "title": "t", "text": "x"}], "en", "d")
+    assert out["memoryIds"] == ["m1"]
+
+
+def test_health_reports_whisper_state(monkeypatch):
+    monkeypatch.setattr(engines, "whisper_state", "loading")
+    assert client.get("/api/health").json()["whisper"] == "loading"
+    monkeypatch.setattr(engines, "whisper_state", "ready")
+    assert client.get("/api/health").json()["whisper"] == "ready"
+
+
+def test_warm_up_marks_ready_or_error(monkeypatch):
+    class M:
+        def detect_language(self, x): return None
+
+    monkeypatch.setattr(engines, "local_model", lambda: M())
+    engines.warm_up()
+    assert engines.whisper_state == "ready"
+    monkeypatch.setattr(engines, "local_model", lambda: (_ for _ in ()).throw(RuntimeError("no model")))
+    engines.warm_up()
+    assert engines.whisper_state == "error"
+    engines.whisper_state = "ready"
+
+
+def test_unsure_clip_keeps_the_recordings_language_but_a_confident_switch_wins():
+    allowed = [("kn", 0.30), ("ta", 0.25), ("en", 0.10)]
+    assert engines.pick_language(allowed, ("kn", 0.3), "ta")[0] == "ta"          # unsure guess -> stay with Tamil
+    assert engines.pick_language(allowed, ("kn", 0.3), None)[0] == "kn"          # no prior: plain best guess
+    assert engines.pick_language([("en", 0.92), ("ta", 0.02)], ("en", 0.92), "ta")[0] == "en"  # confident switch to English
+    assert engines.pick_language([("kn", 0.3)], ("kn", 0.3), "ta")[0] == "kn"    # preferred language not offered: ignore
+
+
+def test_prefer_must_be_a_two_letter_code():
+    assert client.post("/api/transcribe", json={"audio": b64(np.zeros(160)), "prefer": "TAMIL"}).status_code == 422
+
+
+def test_devanagari_output_is_moved_to_the_spoken_languages_script():
+    assert engines.native_script("रोजु नेनु", "te") == "రోజు నేను"
+    assert engines.native_script("आज", "hi") == "आज"                 # Hindi stays Devanagari
+    assert engines.native_script("office रोजु।", "te") == "office రోజు।"  # Latin and danda untouched
+    assert engines.native_script("ऩ", "te") == "ऩ"                   # no such letter in Telugu: left as is, not a broken char

@@ -8,6 +8,7 @@ import hashlib
 import json
 import logging
 import os
+import queue
 import re
 import sys
 import threading
@@ -34,6 +35,10 @@ lock = threading.Lock()  # one synthesis at a time on CPU
 live_waiting = 0  # live /speak sentences queued or running; background prewarm yields to them
 last_live = 0.0   # monotonic time of the last live request
 IDLE_S = 8.0      # prewarm only after this long without live speech
+MAX_CACHE = int(os.getenv("TTS_CACHE_MAX", "1500"))  # ~240 KB per sentence: caps the volume near 350 MB
+count_lock = threading.Lock()  # live_waiting += 1 is not atomic across request threads
+prewarm_q: queue.Queue[str] = queue.Queue(maxsize=500)
+prewarm_pending: set[str] = set()
 
 
 def load():
@@ -67,6 +72,7 @@ def load():
 @app.on_event("startup")
 def startup():
     threading.Thread(target=load, daemon=True).start()
+    threading.Thread(target=prewarm_worker, daemon=True).start()
 
 
 def split_sentences(text: str, max_len: int = 200) -> list[str]:
@@ -82,19 +88,22 @@ def split_sentences(text: str, max_len: int = 200) -> list[str]:
             s = s[cut + 1 :].strip()
         if s:
             out.append(s)
-    return out
+    return [s for s in out if re.search(r"\w", s)]  # "..." or emoji alone would cost ~4 s of CPU for junk audio
 
 
 def synth(sentence: str) -> bytes:
     key = hashlib.sha1(f"{STEPS}|{REF_TEXT}|{sentence}".encode()).hexdigest()
     path = CACHE / f"{key}.wav"
     if path.exists():
+        path.touch()  # least-recently-used eviction below goes by mtime
         return path.read_bytes()
     with lock:
         if not path.exists():
             tmp = CACHE / f"{key}.tmp.wav"
             model.synthesize(sentence, REF_WAV, REF_TEXT, str(tmp), num_step=STEPS)
             tmp.rename(path)
+            for old in sorted(CACHE.glob("*.wav"), key=lambda f: f.stat().st_mtime)[:-MAX_CACHE]:
+                old.unlink(missing_ok=True)
     return path.read_bytes()
 
 
@@ -117,15 +126,19 @@ def speak(body: SpeakIn):
         global live_waiting, last_live
         # NDJSON: one line per sentence, each a complete 24 kHz WAV, sent as soon as it is ready.
         for p in parts:
-            live_waiting += 1
-            last_live = time.monotonic()
+            with count_lock:
+                live_waiting += 1
+                last_live = time.monotonic()
             try:
-                yield json.dumps({"audio": base64.b64encode(synth(p)).decode()}) + "\n"
+                audio = synth(p)
             except Exception:
                 log.exception("synthesis failed")
-            finally:
-                live_waiting -= 1
-                last_live = time.monotonic()
+                continue
+            finally:  # released before the yield: a client that disconnects while we're suspended there must not pin the counter
+                with count_lock:
+                    live_waiting -= 1
+                    last_live = time.monotonic()
+            yield json.dumps({"audio": base64.b64encode(audio).decode()}) + "\n"
 
     return StreamingResponse(stream(), media_type="application/x-ndjson")
 
@@ -147,18 +160,30 @@ def prewarm(body: PrewarmIn):
     """Pre-generate fixed prompts in the background so they play instantly later."""
     if state["status"] != "ready":
         raise HTTPException(503, state["status"])
-    todo = [s for t in body.texts[:200] for s in split_sentences(t[:600])]
+    queued = 0
+    for s in (s for t in body.texts[:200] for s in split_sentences(t[:600])):
+        if s in prewarm_pending:
+            continue
+        try:
+            prewarm_q.put_nowait(s)
+        except queue.Full:
+            break
+        prewarm_pending.add(s)
+        queued += 1
+    return {"queued": queued}
 
-    def run():
-        for s in todo:
-            # Only use the CPU when nobody is talking to the app: live speech (and the user's
-            # recordings, which happen around it) must never queue behind background work.
-            while live_waiting or time.monotonic() - last_live < IDLE_S:
-                time.sleep(0.5)
-            try:
-                synth(s)
-            except Exception:
-                log.exception("prewarm failed")
 
-    threading.Thread(target=run, daemon=True).start()
-    return {"queued": len(todo)}
+def prewarm_worker():
+    """One background worker (not a thread per request), so repeated /prewarm calls can't pile up threads."""
+    while True:
+        s = prewarm_q.get()
+        # Only use the CPU when nobody is talking to the app: live speech (and the user's
+        # recordings, which happen around it) must never queue behind background work.
+        while live_waiting or time.monotonic() - last_live < IDLE_S:
+            time.sleep(0.5)
+        try:
+            synth(s)
+        except Exception:
+            log.exception("prewarm failed")
+        finally:
+            prewarm_pending.discard(s)

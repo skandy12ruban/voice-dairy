@@ -8,7 +8,7 @@ export class TranscribeError extends Error {
   }
 }
 
-export async function transcribeBlob(blob: Blob, languages: string[]): Promise<TranscribeResult> {
+export async function transcribeBlob(blob: Blob, languages: string[], prefer?: string): Promise<TranscribeResult> {
   markActivity();
   let audio: string;
   try {
@@ -21,7 +21,7 @@ export async function transcribeBlob(blob: Blob, languages: string[]): Promise<T
     res = await fetch('/api/transcribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ audio, languages }),
+      body: JSON.stringify({ audio, languages, prefer }),
       signal: AbortSignal.timeout(60_000), // a stalled server shows the retry / type-instead sheet, not an endless spinner
     });
   } catch {

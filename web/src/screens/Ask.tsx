@@ -79,7 +79,7 @@ export function Ask() {
     if (voice.phase === 'listening') return voice.finish();
     if (voice.phase !== 'idle') return;
     try {
-      const heard = await voice.listen(candidates(settings.speechLang), { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
+      const heard = await voice.listen(candidates(), settings.speechLang, { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
       if (heard) ask(heard.text);
       else if (heard === null) toast(t('p.silence'));
     } catch (e) {

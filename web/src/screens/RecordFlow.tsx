@@ -15,6 +15,7 @@ import { CATEGORIES, EMOTIONS, memoryDateFrom, summarize } from '../lib/memoryAI
 import { useRecorder } from '../lib/recorder';
 import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
+import { createStreamTranscriber } from '../lib/streamTranscribe';
 import { TranscribeError, transcribeBlob } from '../lib/transcribe';
 import { say, stopSpeaking } from '../lib/tts';
 import type { AIResult, Engine, FollowUp, Memory } from '../lib/types';
@@ -37,6 +38,8 @@ export function RecordFlow() {
   const [stats, setStats] = useState({ peak: 1, avgRms: 0 });
   const [live, setLive] = useState('');
   const [liveFinal, setLiveFinal] = useState('');
+  const [partial, setPartial] = useState(''); // transcript of the clips finished so far, shown while the last one is pending
+  const tx = useRef<ReturnType<typeof createStreamTranscriber> | null>(null);
   const [text, setText] = useState('');
   const [words, setWords] = useState<{ w: string; p: number }[]>([]);
   const [engine, setEngine] = useState<EngineNote>('typed');
@@ -61,8 +64,7 @@ export function RecordFlow() {
   const lastAnswered = useRef(false);
   const onStopRef = useRef<() => void>(() => {});
   onStopRef.current = onStop;
-  const hf = settings.handsFree;
-  const listenLangs = candidates(settings.speechLang);
+  const listenLangs = candidates();
 
   // Entry: auto-start, typed entry, or resume an unfinished draft.
   useEffect(() => {
@@ -91,13 +93,16 @@ export function RecordFlow() {
   const recording = rec.state === 'recording' || rec.state === 'paused';
 
   async function onStart() {
-    setLive('');
+    setLive(''); setPartial('');
     // Fetched while the person talks; denied or slow just means no pin.
     navigator.geolocation?.getCurrentPosition((p) => { locRef.current = { lat: p.coords.latitude, lon: p.coords.longitude }; },
       () => {}, { timeout: 20000, maximumAge: 300000 });
-    const handsFree = getState().settings.handsFree;
-    // Hands-free: stop by itself ~3 s after the person finishes speaking.
-    if (await rec.start(handsFree ? { silenceMs: 3000, noSpeechMs: 12000, onAuto: () => onStopRef.current() } : undefined)) {
+    const stream = createStreamTranscriber(candidates(), setPartial, getState().settings.speechLang);
+    tx.current = stream;
+    // No stop-on-silence: a pause to think must not end the memory. Every ~5 s of speech is transcribed in the
+    // background instead, so only the last clip is left to wait for after "stop". maxMs only guards a mic left on.
+    // 5 s measured as accurate as 10 s (0.97 vs script); 4 s dropped to 0.87 and 3 s to 0.52, so don't go lower.
+    if (await rec.start({ maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
       liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => setLive(`${f} ${i}`.trim()));
     }
   }
@@ -122,7 +127,8 @@ export function RecordFlow() {
   async function runTranscribe(blob: Blob, s: { peak: number; avgRms: number }) {
     setStep('processing'); setStage(1); setProblem(null);
     try {
-      const r = await transcribeBlob(blob, candidates(getState().settings.speechLang));
+      // A fresh recording was transcribed clip by clip while talking; a resumed draft has no clips, so do it whole.
+      const r = tx.current ? await tx.current.finish() : await transcribeBlob(blob, candidates(), getState().settings.speechLang);
       setStage(2);
       setText(r.text); setWords(r.words); setDetected(r.detectedLanguage);
       setEngine(r.fallbackReason ? 'fallback' : r.engine);
@@ -177,7 +183,7 @@ export function RecordFlow() {
   // ---------- hands-free conversation ----------
   async function askConfirm() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs).catch(() => null);
+    const heard = await voice.listen(listenLangs, settings.speechLang).catch(() => null);
     if (heard === undefined) return; // cancelled
     const intent = intentOf(heard?.text, ['yes', 'no', 'again', 'edit']);
     if (intent === 'yes') toReflect();
@@ -191,7 +197,7 @@ export function RecordFlow() {
     setVoiceMsg(null);
     let heard;
     try {
-      heard = await voice.listen(listenLangs, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
+      heard = await voice.listen(listenLangs, settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
     } catch (e) {
       setVoiceMsg(t(e instanceof TranscribeError ? 'type.voiceOffline' : 'type.voiceNoMic'));
       return;
@@ -205,7 +211,7 @@ export function RecordFlow() {
 
   async function askFollowUp() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
+    const heard = await voice.listen(listenLangs, settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
     if (heard === undefined) return;
     if (!heard || (heard.text.split(/\s+/).length <= 3 && intentOf(heard.text, ['skip', 'no']))) { nextQuestion(true); return; }
     const id = newId();
@@ -215,7 +221,7 @@ export function RecordFlow() {
 
   async function askSave() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs).catch(() => null);
+    const heard = await voice.listen(listenLangs, settings.speechLang).catch(() => null);
     if (heard === undefined) return;
     const intent = intentOf(heard?.text, ['yes', 'no', 'edit']);
     if (intent === 'yes') save();
@@ -322,7 +328,7 @@ export function RecordFlow() {
                   : <Button size="lg" onClick={rec.pause}><Pause aria-hidden />{t('rec.pause')}</Button>}
                 <Button size="lg" variant="dark" onClick={onStop}><Square aria-hidden />{t('rec.stop')}</Button>
               </div>
-              <span className="text-[0.9375rem] text-muted">{hf ? t('rec.autoStop') : t('rec.yourSpace')}</span>
+              <span className="text-[0.9375rem] text-muted">{t('rec.yourSpace')}</span>
             </>
           ) : (
             <>
@@ -345,6 +351,7 @@ export function RecordFlow() {
               </li>
             ))}
           </ol>
+          {partial && <p className="m-0 w-full rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">{partial}</p>}
         </div>
       )}
 

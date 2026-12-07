@@ -84,10 +84,6 @@ export function Settings() {
             options={[{ v: 'light', label: t('set.light') }, { v: 'dark', label: t('set.dark') }]} />
         </div>
         <label className="flex min-h-12 items-center justify-between gap-3">
-          <span className="flex flex-col"><span className="text-[1.0625rem] font-medium">{t('set.handsFree')}</span><span className="text-sm text-muted">{t('set.handsFreeNote')}</span></span>
-          <input type="checkbox" checked={settings.handsFree} onChange={(e) => updateSettings({ handsFree: e.target.checked })} className="size-6 shrink-0 accent-[var(--color-primary)]" />
-        </label>
-        <label className="flex min-h-12 items-center justify-between gap-3">
           <span className="text-[1.0625rem] font-medium">{t('set.readAloud')}</span>
           <input type="checkbox" checked={settings.readAloud} onChange={(e) => updateSettings({ readAloud: e.target.checked })} className="size-6 accent-[var(--color-primary)]" />
         </label>

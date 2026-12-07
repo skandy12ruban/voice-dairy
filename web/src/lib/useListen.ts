@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { useRecorder } from './recorder';
-import { transcribeBlob } from './transcribe';
+import { createStreamTranscriber } from './streamTranscribe';
 
 /** undefined = cancelled (step changed); null = nothing understandable was heard. */
 export type Heard = { text: string; blob: Blob; durationSec: number } | null | undefined;
@@ -13,10 +13,12 @@ export function useListen() {
   const resolveRef = useRef<(() => void) | null>(null);
   const cancelled = useRef(false);
 
-  const listen = useCallback(async (langs: string[], opts: { silenceMs?: number; noSpeechMs?: number; maxMs?: number } = {}): Promise<Heard> => {
+  const listen = useCallback(async (langs: string[], prefer: string | undefined, opts: { silenceMs?: number; noSpeechMs?: number; maxMs?: number } = {}): Promise<Heard> => {
     cancelled.current = false;
     const quiet = new Promise<void>((r) => { resolveRef.current = r; });
-    const ok = await start({ silenceMs: opts.silenceMs ?? 1400, noSpeechMs: opts.noSpeechMs ?? 6000, maxMs: opts.maxMs ?? 15000, onAuto: () => resolveRef.current?.() });
+    // Same as the memory recording: ~5 s clips are transcribed while the person is still talking, so only the last is left at the end.
+    const tx = createStreamTranscriber(langs, () => {}, prefer);
+    const ok = await start({ silenceMs: opts.silenceMs ?? 1400, noSpeechMs: opts.noSpeechMs ?? 6000, maxMs: opts.maxMs ?? 15000, onAuto: () => resolveRef.current?.() }, { ms: 5_000, onSegment: tx.add });
     if (!ok) throw new Error('microphone unavailable');
     setPhase('listening');
     await quiet;
@@ -25,7 +27,7 @@ export function useListen() {
     if (!res) { setPhase('idle'); return null; }
     setPhase('thinking');
     try {
-      const r = await transcribeBlob(res.blob, langs);
+      const r = await tx.finish();
       setPhase('idle');
       if (cancelled.current) return undefined;
       if (r.silent || !r.text.trim()) return null;

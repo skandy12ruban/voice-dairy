@@ -68,7 +68,7 @@ export function Welcome() {
   /** After a tap: hear "yes" / "English" and set the app language. Recording still waits for Start Recording. */
   async function answerContinue() {
     if (!heard) return;
-    const reply = await voice.listen([heard, 'en'], { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 }).catch(() => null);
+    const reply = await voice.listen([heard, 'en'], heard, { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 }).catch(() => null);
     if (reply === undefined) return;
     const intent = intentOf(reply?.text, ['english', 'no', 'yes', 'native']);
     if (!intent) return;
