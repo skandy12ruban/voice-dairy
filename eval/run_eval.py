@@ -67,6 +67,14 @@ def script_problem(texts, lang):
     return None
 
 
+def invented(text, res):
+    """People or place the reply gives that the words never say. A word counts as said if a spoken word starts with it
+    minus its last 2 letters, since Tamil and Hindi change a word's ending (கோவில் is said as கோவிலுக்கு)."""
+    said = norm(text)
+    found = lambda w: any(s.startswith(w[:max(2, len(w) - 2)]) for s in said)
+    return [x for x in [*(res.get("people") or []), res.get("place")] if x and not all(found(w) for w in norm(x))]
+
+
 def to_wav(src, out):
     """Any audio -> 16 kHz mono 16-bit WAV, the format /api/transcribe takes (afconvert on macOS, else ffmpeg)."""
     if shutil.which("afconvert"):
@@ -106,6 +114,8 @@ def selftest():
     assert script_problem(["ஆபீஸ் meeting"], "ta") is None and script_problem(["ఆఫీస్"], "ta") == "wrong-script"
     assert script_problem(["Office la nalla day"], "ta") == "english" and script_problem(["Hello there"], "en") is None
     assert pct([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 95) == 10 and pct([3], 95) == 3
+    assert invented("Went with Amma to Marina beach", {"people": ["amma", "Ravi"], "place": "Marina Beach"}) == ["Ravi"]
+    assert invented("அம்மா கூட கோவிலுக்கு போனேன்", {"people": ["அம்மா"], "place": "கோவில்"}) == []
 
 
 def main():
@@ -125,6 +135,17 @@ def main():
 
     lat = {"transcribe": [], "analyze": [], "answer": []}
     clips, analyses, asks = [], [], []
+
+    def analyse(c):  # on the reference text, so Gemini quality is measured apart from transcription errors
+        for _ in range(a.repeat):
+            res, s, err = post(a.base, "/api/analyze", {"text": c["text"], "replyLang": c["lang"]}, timeout=20)
+            lat["analyze"].append(s)
+            res = res or {}
+            problem = err and "failed" or script_problem([res.get("title"), *(res.get("followUps") or [])], c["lang"])
+            analyses.append({"id": c["id"], "lang": c["lang"], "problem": problem, "title": res.get("title"), "seconds": round(s, 2),
+                             "category": res.get("category"), "categoryOk": None if err else res.get("category") in c.get("category", []),
+                             "emotions": res.get("emotions"), "people": res.get("people"), "place": res.get("place"),
+                             "invented": [] if err else invented(c["text"], res), "followUps": res.get("followUps")})
     for c in cases["clips"]:
         wav = clip_wav(c, a.synth)
         langs = ["en", "ta"] if c["lang"] == "en" else [c["lang"], "en"]  # what the app sends (lib/languages.ts candidates)
@@ -134,12 +155,11 @@ def main():
         hyp = (res or {}).get("text", "")
         clips.append({"id": c["id"], "lang": c["lang"], "ref": c["text"], "hyp": hyp, "error": err, "seconds": round(s, 2),
                       "detected": (res or {}).get("detectedLanguage"), "wer": round(wer(c["text"], hyp), 3), "cer": round(cer(c["text"], hyp), 3)})
-        for _ in range(a.repeat):  # analyze the reference, so Gemini quality is measured apart from transcription errors
-            res, s, err = post(a.base, "/api/analyze", {"text": c["text"], "replyLang": c["lang"]}, timeout=20)
-            lat["analyze"].append(s)
-            problem = err and "failed" or script_problem([res.get("title"), *(res.get("followUps") or [])], c["lang"])
-            analyses.append({"id": c["id"], "lang": c["lang"], "problem": problem, "title": (res or {}).get("title"), "seconds": round(s, 2)})
+        analyse(c)
         print(f"  {c['id']:<16} WER {clips[-1]['wer']:.2f}  {clips[-1]['seconds']:.1f}s  {hyp[:60]}", flush=True)
+
+    for c in cases.get("textOnly", []):  # typed-memory cases: tricky inputs (instructions inside, no feeling, a loss)
+        analyse(c)
 
     today = date.today()
     memories = [{"id": c["id"], "date": (today - timedelta(days=i)).strftime("%a %b %d %Y"), "title": c["text"][:40],
@@ -167,6 +187,10 @@ def main():
     lines += ["", "## Understanding (Gemini, on the reference text)", "",
               f"{n} calls: {count('failed')} failed (app falls back to on-device rules), {count('wrong-script')} in another Indian script, "
               f"{count('english')} mostly in English instead of the speaker's language.", "",
+              f"Category right: {sum(x['categoryOk'] is True for x in analyses)}/{sum(x['categoryOk'] is not None for x in analyses)}. "
+              f"People or places not in the words: {sum(len(x['invented']) for x in analyses)}"
+              + (f" ({'; '.join(f'{x['id']}: ' + ', '.join(x['invented']) for x in analyses if x['invented'])})" if any(x['invented'] for x in analyses) else "") + ".", "",
+              *[f"- ❌ {x['id']}: category {x['category']}" for x in analyses if x['categoryOk'] is False], "",
               "## Ask Your Past (grounding)", "",
               f"{sum(x['ok'] for x in asks)}/{len(asks)} correct: cites a memory when one answers it, cites none when none does, in the right script.", ""]
     for x in asks:

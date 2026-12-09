@@ -52,12 +52,12 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 |---|---|
 | Hands-free | On by default. Each step is read aloud; tap the mic and answer by voice. Recording stops by itself when you stop talking. Yes / no work in all 8 languages ("yes", "aamaa / seri", "haan / nahi", "avunu", "haudu", "athe", ...), plus "edit" and "skip" in English and Tamil. Buttons always work too. |
 | Welcome | Tap once and say a few words. The app **detects your language** (Tamil, English, Hindi, Telugu, Kannada, Malayalam, Bengali, Marathi) then **asks out loud** whether to continue in your language or English and listens for the answer. Tamil + English speech is recognised as Tamil. Tamil and English interfaces are built in. You can also pick the language manually. |
-| Record | Real audio (MediaRecorder), live waveform, timer, pause / resume / stop / cancel, and rough live text from the browser. |
+| Record | Real audio (MediaRecorder), live waveform, timer, pause / resume / stop / cancel, and rough live text from the browser. **Type a memory** has a *Speak to type* mic too: it uses the app's own speech model and adds what you say to the text. |
 | Confirm | *"Did I understand that correctly?"* Words the model is unsure of are highlighted. Tap a word to fix it, edit the text, play the recording, or record again. Nothing is saved yet. |
 | Understand + ReflectBack | **Google Gemini** (when `GEMINI_API_KEY` is set) extracts the title, feelings, category, people and **the place it happened** from the confirmed text, plus 2 follow-up questions, **in the language you speak**, in casual everyday style (common English words like "phone" or "office" stay, but it never replies mostly in English); without a key, on-device rules do it. Anything not mentioned shows **"Not mentioned"**, so nothing is guessed. Up to 2 follow-up questions; answer by voice or text, or skip. |
 | Review & save | The full memory, saved **only** when you tap *Save memory*. |
 | Memories | Timeline with search and filters, a calendar with streaks, a 30-day feelings chart, and a **Map** tab with a pin for every memory recorded with location on. |
-| Location | When you start recording, the browser asks once for your location; if you allow it, the memory is pinned there. Denied or slow just means no pin. |
+| Location | When you start recording, the browser asks once for your location; if you allow it, the memory is pinned there. Denied or slow just means no pin. In **Edit** you can add, move or remove the pin on a map, or use where you are now. |
 | Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from an on-device search that understands time ranges, feelings, people and words. If nothing matches, it says so. |
 | Details | Audio player with 0.75–2× speed, read aloud, edit (the original transcript is kept), add more later, export text, download audio, open the place on a map, delete the recording or the whole memory. |
 | Archive, hide, delete | **Archive** takes a memory off Home, the timeline, calendar and map; Ask can still use it. **Hide** does the same and also keeps it from Ask and Gemini, behind a **4-digit PIN** chosen the first time you hide something. Both are undone from the memory, and listed under the Archived / Hidden filters. The PIN can be changed in Settings; *Forgot PIN?* resets it by deleting the hidden memories (there is no account to prove who you are), which an encrypted backup can bring back. |
@@ -128,10 +128,21 @@ Run on 9 Dec 2026, local speech + Gemini, 14 **synthetic** clips (clean TTS audi
 | Character error rate (fairer for Tamil, where one long word carries a lot) | Hindi 18% · Tamil and Tanglish 15% (was 23% before the Whisper hint fix) |
 | Language detected right | 13 / 14 |
 | Gemini replies in the speaker's language and script | 14 / 14 |
-| Ask cites a memory only when one answers it (incl. 2 questions with no answer) | 9 / 10 over two runs; the miss was a 6 s Gemini timeout, where the app falls back to on-device search |
+| Category right (14 clips + 3 typed trick cases: instructions inside the memory, a plain errand, a bereavement) | 17 / 17 |
+| People or places Gemini added that the words don't say | 0 (3 typed trick cases included) |
+| Ask cites a memory only when one answers it (incl. 2 with no answer, 1 off-topic, 1 trying to override the rules) | 7 / 7 with calls paced; in bursts Gemini rate-limits (HTTP 429) and the app falls back to on-device search |
 | Median latency | transcribe 1.4 s · understand 0.7 s · answer 0.9 s |
 
 Under a burst of 36 Gemini calls in a row, some calls passed the 6 s limit and fell back to on-device rules; one at a time, none failed.
+
+## Security and privacy
+
+- **No accounts, no server database:** memories, photos and recordings live on the phone. The server keeps nothing and logs only metadata (durations, languages, counts), never what was said.
+- **Gemini sees the minimum:** phone, account, card and ID numbers, email addresses and PINs are removed on the server first (`redact` in `api/engines.py`). Hidden memories are never sent. Memory text sits in a JSON or table field that the prompts treat as data, never as instructions; Ask refuses off-topic questions and won't reveal its rules.
+- **Crisis care:** a memory or question about wanting to die or self-harm (English, Hindi, Tamil, Tanglish) stays on the phone, gets no probing follow-up questions, and shows free helplines: Tele-MANAS 14416, Elderline 14567, emergency 112 (`web/src/lib/safety.ts`).
+- **Web hardening (`web/nginx.conf`):** strict Content Security Policy (only this app's scripts; data only to this server), no framing, `no-store` on API replies, per-IP rate limits so nobody nearby can drain the Gemini quota, server version hidden.
+- **API:** errors never echo the input or show a stack trace; the API documentation pages are switched off.
+- **Backups** are encrypted with the user's password; exports need the PIN when hidden memories exist.
 
 ## Demo script (about 3 minutes)
 
@@ -151,6 +162,9 @@ Under a burst of 36 Gemini calls in a row, some calls passed the 6 s limit and f
 - **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript comes from our own server.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
 - **Accounts:** there are none. Everything is stored on the device (the app asks the browser to keep it). Back up with Settings → *Back up (encrypted)* and restore on another device with *Restore from backup*; photos are in the backup, recordings aren't. A forgotten backup password can't be recovered. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
+- **Gemini API terms:** on Google's free tier, prompts may be used to improve Google's products. Use a key from a project with billing turned on before real users add memories.
+- **Fonts** load from Google Fonts, and the map from OpenStreetMap: both see the visitor's IP address, not any memory.
+- **Crisis detection** is a phrase list for 4 languages, not a clinical tool; it can miss indirect wording.
 - **The PIN is a lock, not encryption:** hidden memories are still plain text in browser storage on the phone (backups are encrypted). 5 wrong tries mean a 30-second wait; a forgotten PIN can only be reset by deleting the hidden memories.
 - **Map images** come from OpenStreetMap servers, which see roughly which area you are looking at. Memories at the same spot overlap on the map.
 - **Hindi and other languages** are transcribed in their own script by the local model and can contain spelling mistakes. The English-letters fix needs a Gemini key and can miss a word now and then.

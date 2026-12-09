@@ -10,8 +10,10 @@ import { TranscribeError } from '../lib/transcribe';
 import { useListen } from '../lib/useListen';
 import { say, speak, stopSpeaking } from '../lib/tts';
 import type { Memory } from '../lib/types';
+import { inCrisis } from '../lib/safety';
+import { SupportCard } from '../components/SupportCard';
 
-type Turn = { id: number; question: string; text: string; matches: Memory[]; rated?: boolean };
+type Turn = { id: number; question: string; text: string; matches: Memory[]; rated?: boolean; support?: boolean };
 
 export function Ask() {
   const { t, locale } = useT();
@@ -33,6 +35,12 @@ export function Ask() {
     setInput('');
     setBusy(true);
     updateSettings({ asked: getState().settings.asked + 1 });
+    if (inCrisis(q)) { // stays on the phone: no Gemini, no memory search, just care and helplines
+      setBusy(false);
+      setTurns((ts) => [...ts, { id: Date.now(), question: q, text: t('safety.spoken'), matches: [], support: true }]);
+      say(t('safety.spoken'));
+      return;
+    }
     const local = answer(q, memories);
     let text: string;
     let matches: Memory[];
@@ -101,6 +109,7 @@ export function Ask() {
             <div className="max-w-[85%] self-end rounded-[20px_20px_6px_20px] bg-primary px-4 py-3.5 text-lg text-on-primary">{turn.question}</div>
             <div className="flex flex-col gap-3 rounded-[20px_20px_20px_6px] border border-line bg-surface p-4">
               <span className="text-lg leading-snug">{turn.text}</span>
+              {turn.support && <SupportCard />}
               {turn.matches.length > 0 && (
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {turn.matches.map((m) => (

@@ -12,7 +12,7 @@ const EMOTION_WORDS: Record<string, string[]> = {
   grateful: ['thank', 'grateful', 'blessed', 'nandri', 'நன்றி'],
   excited: ['excited', 'exciting', "can't wait", 'aarvam', 'ஆர்வ'],
   nostalgic: ['nostalg', 'old days', 'after years', 'school friend', 'remember', 'pazhaya', 'பழைய', 'நினைவு'],
-  sad: ['sad', 'kashtam', 'varutham', 'cried', 'crying', 'upset', 'lonely', 'miss', 'missed', 'கஷ்ட', 'வருத்த', 'அழு'],
+  sad: ['sad', 'kashtam', 'varutham', 'cried', 'crying', 'upset', 'lonely', 'alone', 'passed away', 'miss', 'missed', 'கஷ்ட', 'வருத்த', 'அழு'],
   anxious: ['worried', 'worry', 'anxious', 'tension', 'scared', 'bayam', 'kavalai', 'பயம்', 'கவலை'],
   tired: ['tired', 'tiring', 'exhausted', 'sleepy', 'kalaippu', 'களைப்பு', 'சோர்வு'],
   frustrated: ['angry', 'frustrat', 'irritat', 'kovam', 'கோபம்', 'traffic'],

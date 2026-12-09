@@ -162,8 +162,8 @@ export const fmtDuration = (s?: number) => {
 };
 
 /** Shows what the hands-free conversation is doing: listening (with level bars), understanding, or waiting for a tap. */
-export function VoiceBar({ phase, meter, hint, message, onMic, onDone }: {
-  phase: 'idle' | 'listening' | 'thinking'; meter: Meter; hint: string; message: string | null; onMic: () => void; onDone: () => void;
+export function VoiceBar({ phase, meter, hint, message, onMic, onDone, micLabel }: {
+  phase: 'idle' | 'listening' | 'thinking'; meter: Meter; hint: string; message: string | null; onMic: () => void; onDone: () => void; micLabel?: string;
 }) {
   const { t } = useT();
   return (
@@ -184,7 +184,7 @@ export function VoiceBar({ phase, meter, hint, message, onMic, onDone }: {
         <><Loader2 className="animate-spin text-primary" aria-hidden /><span className="font-semibold text-lav-ink">{t('voice.thinking')}</span></>
       ) : (
         <>
-          <button onClick={onMic} aria-label={t('voice.speakNow')} title={t('voice.speakNow')}
+          <button onClick={onMic} aria-label={micLabel ?? t('voice.speakNow')} title={micLabel ?? t('voice.speakNow')}
             className="flex size-11 shrink-0 items-center justify-center rounded-full bg-primary text-on-primary cursor-pointer"><Mic size={20} aria-hidden /></button>
           <span className="text-[0.9375rem] text-lav-ink">{message ?? hint}</span>
         </>

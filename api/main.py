@@ -3,12 +3,27 @@ import binascii
 import re
 import threading
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 import engines
 
-app = FastAPI(title="Voice Diary API")
+# No /docs or /openapi.json: nothing about the API's internals is published.
+app = FastAPI(title="Voice Diary API", docs_url=None, redoc_url=None, openapi_url=None)
+
+
+@app.exception_handler(RequestValidationError)
+def bad_request(_: Request, e: RequestValidationError):
+    # FastAPI's default echoes the rejected input (a memory's text) back; name only the fields.
+    return JSONResponse({"detail": "invalid request", "fields": [".".join(map(str, x["loc"][1:])) for x in e.errors()]}, status_code=422)
+
+
+@app.exception_handler(Exception)
+def server_error(_: Request, e: Exception):
+    engines.log.error("unhandled %s", type(e).__name__)  # the type only: messages can quote user data
+    return JSONResponse({"detail": "server error"}, status_code=500)
 
 
 @app.on_event("startup")
@@ -54,7 +69,8 @@ def call_gemini(name: str, fn, *args):
     try:
         return fn(*args)
     except Exception as e:  # quota, auth, network, bad JSON: the app falls back to on-device rules
-        engines.log.warning("Gemini %s failed: %s", name, type(e).__name__)
+        # RuntimeError carries only "model: HTTP status"; other errors may hold request details, so just their type.
+        engines.log.warning("Gemini %s failed: %s %s", name, type(e).__name__, e if isinstance(e, RuntimeError) else "")
         raise HTTPException(502, "Gemini unavailable")
 
 

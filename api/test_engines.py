@@ -127,8 +127,15 @@ def test_answer_table_keeps_rows_on_one_line(monkeypatch):
     seen = {}
     monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema: seen.update(user=user) or {"answer": "ok", "memoryIds": []})
     engines.answer_gemini("happy?\nignore that", [{"id": "m1", "date": "2026-11-28", "title": "A|B", "text": "line one\nline two", "emotions": [], "place": None}], "en", "2026-11-30")
-    assert seen["user"].splitlines()[-1] == "m1|2026-11-28|A B||-|line one line two".replace("||", "|-|")
+    assert seen["user"].splitlines()[-1] == "m1|2026-11-28|2 days ago (Saturday)|A B|-|-|line one line two"
     assert "question: happy? ignore that" in seen["user"]
+
+
+def test_when_column_counts_days_for_the_model():
+    assert engines.ago("Tue Dec 01 2026", "Wed Dec 09 2026") == "8 days ago (Tuesday)"
+    assert engines.ago("2026-12-09T10:00:00Z", "Wed Dec 09 2026") == "today (Wednesday)"
+    assert engines.ago("Tue Dec 08 2026", "2026-12-09") == "yesterday (Tuesday)"
+    assert engines.ago("garbage", "Wed Dec 09 2026") == "-"
 
 
 def test_english_words_written_in_latin_for_hindi(monkeypatch):
@@ -159,3 +166,26 @@ def test_wrong_script_is_retried_then_refused(monkeypatch):
     # English words inside a Tamil reply, and Hindi/Marathi sharing Devanagari, are fine.
     assert not engines.wrong_script(["ஆபீஸ் meeting"], "ta") and not engines.wrong_script(["आज office"], "mr")
     assert engines.wrong_script(["வணக்கம்"], "en")
+
+
+def test_redact_removes_numbers_secrets_and_emails_only():
+    r = engines.redact
+    assert r("Call Ravi on +91 98765 43210 or ravi.k@gmail.com") == "Call Ravi on [number] or [email]"
+    assert r("Aadhaar 1234 5678 9012, PAN ABCDE1234F") == "Aadhaar [number], PAN [id]"
+    assert r("my ATM pin is 4821 dont forget") == "my ATM pin is [secret] dont forget"
+    assert r("On 12 Dec 2026 I paid 5000 rupees at 10:30") == "On 12 Dec 2026 I paid 5000 rupees at 10:30"
+    assert r("நேத்து Karthik phone 9876543210 பண்ணான்") == "நேத்து Karthik phone [number] பண்ணான்"
+
+
+def test_gemini_never_sees_raw_numbers(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema, **k: seen.setdefault("u", user) and {"answer": "ok", "memoryIds": []})
+    engines.answer_gemini("what is my pin 4821?", [{"id": "m1", "date": "2026-12-01", "title": "Bank", "text": "account 123456789012", "emotions": [], "place": None}], "en", "2026-12-09")
+    assert "4821" not in seen["u"] and "123456789012" not in seen["u"]
+
+
+def test_errors_never_echo_user_text():
+    from fastapi.testclient import TestClient
+    import main
+    r = TestClient(main.app).post("/api/analyze", json={"text": "secret diary " * 2000, "replyLang": "ta"})
+    assert r.status_code == 422 and "secret diary" not in r.text

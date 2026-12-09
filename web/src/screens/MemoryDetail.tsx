@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, Pencil, Trash2, UserRound, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
-import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, fmtDuration, toast } from '../components/ui';
+import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
 import { getAudio } from '../lib/audioDb';
 import { EMOTIONS, textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
@@ -12,6 +12,10 @@ import type { Memory } from '../lib/types';
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
 import { Photos } from '../components/Photos';
+import { SupportCard } from '../components/SupportCard';
+import { inCrisis } from '../lib/safety';
+
+const LocationPicker = lazy(() => import('../components/LocationPicker')); // Leaflet loads only when opened
 
 export function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -41,6 +45,7 @@ export function MemoryDetail({ id }: { id: string }) {
   const [audioMissing, setAudioMissing] = useState(false);
   const [confirm, setConfirm] = useState<'memory' | 'recording' | null>(null);
   const [pinFor, setPinFor] = useState<'view' | 'hide' | null>(null);
+  const [picking, setPicking] = useState(false);
   const unlocked = useUnlocked();
 
   if (!m) {
@@ -124,6 +129,9 @@ export function MemoryDetail({ id }: { id: string }) {
               <Chip tone="sand"><MapPin size={14} aria-hidden />{t('detail.location')}</Chip>
             </a>
           )}
+          {editing && (
+            <Button size="sm" onClick={() => setPicking(true)}><MapPin size={16} aria-hidden />{t(m.location ? 'loc.change' : 'loc.add')}</Button>
+          )}
         </div>
       </div>
 
@@ -145,6 +153,8 @@ export function MemoryDetail({ id }: { id: string }) {
           <details className="text-[0.9375rem] text-muted"><summary className="cursor-pointer">{t('detail.original')}</summary><p className="m-0 mt-1">{m.originalTranscript}</p></details>
         )}
       </section>
+
+      {inCrisis(text) && <SupportCard />}
 
       <Photos memory={m} />
 
@@ -183,6 +193,12 @@ export function MemoryDetail({ id }: { id: string }) {
         <Button variant="danger" className="col-span-full" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
       </div>
 
+      <Sheet open={picking} onClose={() => setPicking(false)} label={t('loc.title')}>
+        <Suspense fallback={<p className="m-0 text-muted">…</p>}>
+          <LocationPicker initial={m.location} onCancel={() => setPicking(false)}
+            onSave={(location) => { updateMemory(m.id, { location }); setPicking(false); toast(t(location ? 'loc.saved' : 'loc.removed')); }} />
+        </Suspense>
+      </Sheet>
       {/* The first hide asks the owner to choose the PIN, so no one else can set it later. */}
       <PinSheet open={pinFor === 'hide'} onClose={() => setPinFor(null)} onUnlock={() => { setPinFor(null); setStatus('hidden'); }} />
       <ConfirmSheet open={confirm === 'memory'} title={t('detail.deleteTitle')} body={t('detail.deleteBody')} confirmLabel={t('c.delete')}

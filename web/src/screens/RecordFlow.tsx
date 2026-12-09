@@ -9,6 +9,8 @@ import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
 import { candidates } from '../lib/languages';
 import { startLiveSpeech } from '../lib/liveSpeech';
+import { inCrisis } from '../lib/safety';
+import { SupportCard } from '../components/SupportCard';
 import { CATEGORIES, EMOTIONS, memoryDateFrom, summarize } from '../lib/memoryAI';
 import { useRecorder } from '../lib/recorder';
 import { navigate, useRoute } from '../lib/router';
@@ -184,6 +186,23 @@ export function RecordFlow() {
     else setVoiceMsg(t('voice.didntCatch'));
   }
 
+  /** Speak into the typed memory: the app's own speech model, added to the end of the text. */
+  async function dictate() {
+    setVoiceMsg(null);
+    let heard;
+    try {
+      heard = await voice.listen(listenLangs, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
+    } catch (e) {
+      setVoiceMsg(t(e instanceof TranscribeError ? 'type.voiceOffline' : 'type.voiceNoMic'));
+      return;
+    }
+    if (heard === undefined) return; // cancelled
+    if (!heard) { setVoiceMsg(t('type.voiceNothing')); return; }
+    const said = heard.text;
+    setText((x) => (x.trim() ? `${x.trimEnd()} ${said}` : said));
+    setWords([]);
+  }
+
   async function askFollowUp() {
     setVoiceMsg(null);
     const heard = await voice.listen(listenLangs, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
@@ -213,6 +232,8 @@ export function RecordFlow() {
       if (step === 'confirm' && !editing && text.trim()) {
         if (!(await talk(t('confirm.readBack'))) || !(await talk(text))) return;
         await talk(`${t('confirm.title')} ${t('confirm.voiceHint')}`);
+      } else if (step === 'reflect' && ai && inCrisis(text)) {
+        await talk(t('safety.spoken'));
       } else if (step === 'reflect' && ai) {
         const q = questions[fuIdx];
         await talk(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`);
@@ -340,6 +361,7 @@ export function RecordFlow() {
                 <textarea value={text} onChange={(e) => { setText(e.target.value); setWords([]); }} rows={6} autoFocus
                   placeholder={t('confirm.typePlaceholder')} aria-label={t('confirm.typeTitle')}
                   className="w-full resize-y rounded-2xl border-[1.5px] border-line-strong bg-surface p-4 text-xl leading-relaxed text-ink outline-none focus:border-primary" />
+                <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('type.voiceHint')} message={voiceMsg} onMic={dictate} onDone={voice.finish} micLabel={t('type.voiceMic')} />
                 <p className="m-0 text-sm text-muted">{t('confirm.wisprTip')}</p>
               </>
             ) : (
@@ -373,6 +395,7 @@ export function RecordFlow() {
       {step === 'reflect' && ai && (
         <>
           {header(3, () => setStep('confirm'), <Chip tone="sand"><Sparkles size={14} aria-hidden />{ai.mode === 'gemini' ? t('reflect.gemini') : t('reflect.onDevice')}</Chip>)}
+          {inCrisis(text) && <SupportCard />}
           <Card className="flex flex-col gap-3 p-5">
             <Label>{t('reflect.understood')}</Label>
             <input value={ai.title} onChange={(e) => setAi({ ...ai, title: e.target.value })} aria-label={t('reflect.titleLabel')}
