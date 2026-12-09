@@ -53,7 +53,7 @@ export function Settings() {
     <div className="fade-in mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-10 pb-10 sm:px-8">
       <div className="flex items-center gap-3">
         <IconButton label={t('c.back')} onClick={() => navigate('/home')}><ChevronLeft aria-hidden /></IconButton>
-        <h1 className="m-0 text-[1.625rem] font-bold">{t('set.title')}</h1>
+        <h1 className="m-0 min-w-0 text-[1.25rem] font-bold sm:text-[1.625rem]">{t('set.title')}</h1>
       </div>
 
       <Card className="flex flex-col gap-3 p-4">
@@ -123,7 +123,7 @@ export function Settings() {
 
       <Card className="flex flex-col gap-2.5 p-4">
         <Label>{t('set.data')}</Label>
-        <div className="grid gap-2.5 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Button onClick={guarded(() => setPassword('make'))}><KeyRound size={18} aria-hidden />{t('set.exportJson')}</Button>
           <Button onClick={guarded(() => download('voice-diary.txt', new Blob([memories.map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' })))}>{t('set.exportTxt')}</Button>
         </div>

@@ -45,7 +45,7 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
       <main key={tab} className="fade-in min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
 
       {/* Mobile bottom nav */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 grid h-[88px] grid-cols-4 items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[88px] items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
         <NavLink active={tab === 'home'} href="/home" icon={items[0].icon} label={t('nav.home')} />
         <NavLink active={false} href="/record?auto=1" icon={<Mic aria-hidden />} label={t('nav.record')} />
         <NavLink active={tab === 'memories'} href="/memories" icon={items[1].icon} label={t('nav.memories')} />
@@ -58,7 +58,7 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
 function NavLink({ active, href, icon, label }: { active: boolean; href: string; icon: ReactNode; label: string }) {
   return (
     <a href={`#${href}`} aria-current={active ? 'page' : undefined}
-      className={`flex min-h-14 flex-col items-center justify-center gap-1 text-[0.8125rem] no-underline ${active ? 'font-bold text-lav-ink' : 'font-semibold text-muted'}`}>
+      className={`flex min-h-14 min-w-0 flex-auto flex-col items-center justify-center gap-1 px-0.5 text-center text-[0.75rem] leading-tight no-underline ${active ? 'font-bold text-lav-ink' : 'font-semibold text-muted'}`}>
       <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${active ? 'bg-lav text-primary' : ''}`}>{icon}</span>{label}
     </a>
   );

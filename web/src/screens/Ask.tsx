@@ -111,7 +111,7 @@ export function Ask() {
               <span className="text-lg leading-snug">{turn.text}</span>
               {turn.support && <SupportCard />}
               {turn.matches.length > 0 && (
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   {turn.matches.map((m) => (
                     <a key={m.id} href={`#/memory/${m.id}`} className="flex min-h-[60px] items-center gap-3 rounded-[14px] bg-soft px-3 py-2 text-ink no-underline hover:bg-line">
                       <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-peach text-xs leading-tight font-bold text-peach-ink">

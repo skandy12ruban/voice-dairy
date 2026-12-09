@@ -40,12 +40,12 @@ export function Home() {
           <span className="text-[0.9375rem] text-muted">{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
           <h1 className="m-0 text-[1.625rem] font-bold tracking-tight lg:text-4xl">{greet}{settings.userName && `, ${settings.userName}`}</h1>
         </div>
-        <a href="#/settings" aria-label={t('nav.settings')} className="flex size-12 items-center justify-center rounded-full bg-lav text-lg font-bold text-lav-ink no-underline lg:hidden">
+        <a href="#/settings" aria-label={t('nav.settings')} className="flex size-12 shrink-0 items-center justify-center rounded-full bg-lav text-lg font-bold text-lav-ink no-underline lg:hidden">
           {settings.userName ? settings.userName.slice(0, 1).toUpperCase() : <Gear size={22} aria-hidden />}
         </a>
       </header>
 
-      <div className="grid gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         <Card className="flex flex-col items-center gap-4 p-6 text-center lg:col-span-2 lg:flex-row lg:gap-8 lg:p-8 lg:text-left">
           <RecordButton label={t('home.tapToRecord')} onClick={() => navigate('/record?auto=1')} />
           <div className="flex flex-col items-center gap-2 lg:items-start">
@@ -63,7 +63,7 @@ export function Home() {
           <span className="text-lg font-semibold lg:text-xl">{promptText}</span>
           <div className="flex-1" />
           <div className="flex flex-wrap gap-2.5">
-            <button onClick={() => navigate(`/record?auto=1&prompt=${prompt}`)} className="flex h-11 items-center gap-1.5 rounded-full bg-surface px-4 text-[0.9375rem] font-semibold text-sage-ink cursor-pointer">
+            <button onClick={() => navigate(`/record?auto=1&prompt=${prompt}`)} className="flex min-h-11 items-center gap-1.5 rounded-full bg-surface px-4 py-1.5 text-left text-[0.9375rem] font-semibold text-sage-ink cursor-pointer">
               <Mic size={16} aria-hidden />{t('home.answerByVoice')}
             </button>
             <button onClick={() => { const n = (prompt + 1) % PROMPTS; setPrompt(n); say(t(`prompt.${n}` as Key)); }}
@@ -81,9 +81,9 @@ export function Home() {
         <section className="flex flex-col gap-3">
           <div className="flex items-baseline justify-between">
             <h2 className="m-0 text-lg font-bold lg:text-[1.375rem]">{t('home.recent')}</h2>
-            <a href="#/memories" className="text-[0.9375rem] font-semibold text-primary">{t('home.seeAll')}</a>
+            <a href="#/memories" className="inline-flex min-h-11 items-center px-1 text-[0.9375rem] font-semibold text-primary">{t('home.seeAll')}</a>
           </div>
-          <div className="stagger grid gap-3 lg:grid-cols-3 lg:gap-5">
+          <div className="stagger grid grid-cols-1 gap-3 lg:grid-cols-3 lg:gap-5">
             {recent.map((m) => <MemoryCard key={m.id} m={m} />)}
           </div>
         </section>

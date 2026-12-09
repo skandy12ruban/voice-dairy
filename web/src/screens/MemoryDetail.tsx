@@ -117,7 +117,7 @@ export function MemoryDetail({ id }: { id: string }) {
         <div className="mt-1 flex flex-wrap gap-2">
           {(editing ? EMOTIONS : m.ai.emotions).map((e) => editing ? (
             <button key={e} aria-pressed={emotions.includes(e)} onClick={() => setEmotions((x) => x.includes(e) ? x.filter((y) => y !== e) : [...x, e])}
-              className={`cursor-pointer rounded-full ${emotions.includes(e) ? '' : 'opacity-40'}`}><EmotionChip emotion={e} /></button>
+              className={`inline-flex min-h-11 cursor-pointer items-center rounded-full ${emotions.includes(e) ? '' : 'opacity-40'}`}><EmotionChip emotion={e} /></button>
           ) : <EmotionChip key={e} emotion={e} />)}
           {m.ai.category && <Chip>{t(`cat.${m.ai.category}` as Key)}</Chip>}
           {m.ai.people.map((p) => <Chip key={p} tone="lav"><UserRound size={14} aria-hidden />{p}</Chip>)}
@@ -125,7 +125,7 @@ export function MemoryDetail({ id }: { id: string }) {
           {m.ai.place && <Chip>{m.ai.place}</Chip>}
           {m.location && (
             <a href={`https://www.openstreetmap.org/?mlat=${m.location.lat}&mlon=${m.location.lon}#map=16/${m.location.lat}/${m.location.lon}`}
-              target="_blank" rel="noopener noreferrer" className="no-underline">
+              target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center no-underline">
               <Chip tone="sand"><MapPin size={14} aria-hidden />{t('detail.location')}</Chip>
             </a>
           )}

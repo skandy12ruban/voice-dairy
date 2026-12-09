@@ -58,11 +58,12 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 | Review & save | The full memory, saved **only** when you tap *Save memory*. |
 | Memories | Timeline with search and filters, a calendar with streaks, a 30-day feelings chart, and a **Map** tab with a pin for every memory recorded with location on. |
 | Location | When you start recording, the browser asks once for your location; if you allow it, the memory is pinned there. Denied or slow just means no pin. In **Edit** you can add, move or remove the pin on a map, or use where you are now. |
-| Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from an on-device search that understands time ranges, feelings, people and words. If nothing matches, it says so. |
+| Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from an on-device search that understands time ranges, feelings, people and words. If nothing matches, it says so. Questions not about your diary (general knowledge, jokes, requests to change its rules) are politely declined. |
 | Details | Audio player with 0.75–2× speed, read aloud, edit (the original transcript is kept), add more later, export text, download audio, open the place on a map, delete the recording or the whole memory. |
 | Archive, hide, delete | **Archive** takes a memory off Home, the timeline, calendar and map; Ask can still use it. **Hide** does the same and also keeps it from Ask and Gemini, behind a **4-digit PIN** chosen the first time you hide something. Both are undone from the memory, and listed under the Archived / Hidden filters. The PIN can be changed in Settings; *Forgot PIN?* resets it by deleting the hidden memories (there is no account to prove who you are), which an encrypted backup can bring back. |
 | Photos | Add up to 10 photos to any memory from its page (camera or gallery). They're shrunk on the phone to at most 1600 px and kept next to the recordings. |
 | Encrypted backup | Settings → *Back up (encrypted)* saves memories and photos in one file, locked with a password you choose (AES-256-GCM, key from PBKDF2-SHA256 with 310,000 rounds, all in the browser). *Restore from backup* asks for the password; older unencrypted backups still restore. With hidden memories, both exports ask for the PIN first. |
+| Crisis care | A memory or question about wanting to die or self-harm (English, Hindi, Tamil, Tanglish) stays on the phone: it isn't sent to Gemini, gets no follow-up questions, and shows free helplines to tap and call: Tele-MANAS 14416, Elderline 14567, emergency 112. |
 | Voice problems | Silence, noise, no connection, microphone blocked, unsupported browser and unfinished drafts each get a clear message, a retry, and a "type instead" option. Recordings are kept as drafts until you save or discard. |
 | Read-aloud voice | **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; common prompts are pre-generated and cached. It works out of the box, with no token or key. |
 | Accessibility | 18px base text, Normal / Large / Extra-large text sizes, tap targets of 56px or more, high contrast, dark theme, read-aloud prompts, keyboard and screen-reader labels. |
@@ -95,7 +96,8 @@ docker-compose.yml
 ├── web/   React 18 + TypeScript + Tailwind v4 + vite-plugin-pwa, served by nginx on :3000 (proxies /api)
 │   └── src/
 │       ├── screens/      Welcome, Home, RecordFlow (record → confirm → reflect → review), Memories, MemoryDetail, Ask, Settings
-│       ├── lib/          recorder, wav, transcribe, voiceChecks, memoryAI (on-device understanding + Ask Your Past), store, audioDb
+│       ├── lib/          recorder, wav, transcribe, voiceChecks, memoryAI (on-device understanding + Ask Your Past), store, audioDb,
+│       │                 pin, backup (encryption), photos, safety (crisis phrases)
 │       └── i18n/         en.json, ta.json
 ├── api/   FastAPI + faster-whisper + httpx  (/api/health, /api/transcribe, /api/analyze, /api/answer)
 └── tts/   FastAPI + DhVaani-0.5 (PyTorch CPU)  (/api/tts/health, /api/tts/speak streamed NDJSON, /api/tts/prewarm)
@@ -107,8 +109,8 @@ docker-compose.yml
 ## Tests
 
 ```bash
-cd web && npm install && npm test                          # understanding, date ranges, spoken yes/no in 8 languages
-docker compose run --rm --no-deps api python -m pytest -q  # API: silence, Wispr fallback, input validation, Gemini prompts
+cd web && npm install && npm test                          # understanding, date ranges, spoken yes/no in 8 languages, PIN, backup encryption, crisis phrases
+docker compose run --rm --no-deps api python -m pytest -q  # API: silence, Wispr fallback, input validation, Gemini prompts, number removal, no input echo
 ```
 
 ## Evaluation
@@ -155,11 +157,15 @@ Under a burst of 36 Gemini calls in a row, some calls passed the 6 s limit and f
 5. **Hide with a PIN:** open *Lunch with old office friends* → **Hide** → choose a PIN (e.g. 2580) twice. It leaves the timeline; tap the **Hidden** filter and enter the PIN to see it again.
 6. **Ask:** *"What were my happiest moments this week?"* → a spoken answer from saved memories only; tap a result to open it.
 
+**After the demo:** Settings → *Start over as a new user* wipes memories, photos, recordings and the PIN from that device. Don't run `eval/run_eval.py` in the hour before going on stage: it can use up Gemini's per-minute quota, and the app then gives its simpler on-device answers.
+
 ## Known limitations (honest list)
 
 - **Mixed-language accuracy:** the local `small` model handles clear Tamil well, but Tamil + English may come out in Tamil script or be partly wrong. That's why every transcript must be confirmed and can be edited. Wispr Flow should do better once a key is available.
 - **CPU speed:** the local model takes a few seconds per recording on a laptop. Set `WHISPER_MODEL=base` for faster but less accurate results.
-- **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript comes from our own server.
+- **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript, and *Speak to type*, come from our own server.
+- **Without Gemini** the on-device labelling rules only know English, Tanglish and Tamil words, so a Hindi memory gets almost no feelings or category.
+- **Rate limits** are per IP address. Behind Docker Desktop all visitors can appear as one address and share a single limit.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
 - **Accounts:** there are none. Everything is stored on the device (the app asks the browser to keep it). Back up with Settings → *Back up (encrypted)* and restore on another device with *Restore from backup*; photos are in the backup, recordings aren't. A forgotten backup password can't be recovered. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
 - **Gemini API terms:** on Google's free tier, prompts may be used to improve Google's products. Use a key from a project with billing turned on before real users add memories.
