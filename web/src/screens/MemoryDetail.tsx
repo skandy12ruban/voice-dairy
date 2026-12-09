@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronLeft, Download, FileText, Heart, Pencil, Trash2, UserRound, Volume2 } from 'lucide-react';
+import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, Pencil, Trash2, UserRound, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, fmtDuration, toast } from '../components/ui';
@@ -9,6 +9,8 @@ import { navigate } from '../lib/router';
 import { deleteMemory, deleteRecording, updateMemory, useAppState } from '../lib/store';
 import { speak } from '../lib/tts';
 import type { Memory } from '../lib/types';
+import { hasPin, useUnlocked } from '../lib/pin';
+import { PinSheet } from '../components/PinSheet';
 
 export function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -37,12 +39,27 @@ export function MemoryDetail({ id }: { id: string }) {
   const [addingMore, setAddingMore] = useState(false);
   const [audioMissing, setAudioMissing] = useState(false);
   const [confirm, setConfirm] = useState<'memory' | 'recording' | null>(null);
+  const [pinFor, setPinFor] = useState<'view' | 'hide' | null>(null);
+  const unlocked = useUnlocked();
 
   if (!m) {
     return (
       <div className="mx-auto flex max-w-[640px] flex-col gap-4 px-5 pt-12">
         <p className="text-lg">{t('detail.notFound')}</p>
         <Button onClick={() => navigate('/memories')}>{t('nav.memories')}</Button>
+      </div>
+    );
+  }
+
+  if (m.status === 'hidden' && !unlocked) {
+    return (
+      <div className="mx-auto flex max-w-[640px] flex-col gap-4 px-5 pt-12">
+        <p className="text-lg">{t('pin.locked')}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button onClick={() => navigate('/memories')}>{t('nav.memories')}</Button>
+          <Button variant="primary" onClick={() => setPinFor('view')}>{t('pin.unlock')}</Button>
+        </div>
+        <PinSheet open={pinFor === 'view'} onClose={() => setPinFor(null)} onUnlock={() => setPinFor(null)} />
       </div>
     );
   }
@@ -68,6 +85,10 @@ export function MemoryDetail({ id }: { id: string }) {
   };
 
   const hasAudio = !!m.audioId && !audioMissing;
+  const setStatus = (status: Memory['status']) => {
+    updateMemory(m.id, { status });
+    toast(t(status === 'archived' ? 'detail.archivedToast' : status === 'hidden' ? 'detail.hiddenToast' : 'detail.restoredToast'));
+  };
 
   return (
     <div className="fade-in mx-auto flex w-full max-w-[760px] flex-col gap-4 px-5 pt-10 pb-8 sm:px-8">
@@ -94,7 +115,14 @@ export function MemoryDetail({ id }: { id: string }) {
           ) : <EmotionChip key={e} emotion={e} />)}
           {m.ai.category && <Chip>{t(`cat.${m.ai.category}` as Key)}</Chip>}
           {m.ai.people.map((p) => <Chip key={p} tone="lav"><UserRound size={14} aria-hidden />{p}</Chip>)}
+          {m.status && <Chip tone="sand" dashed>{m.status === 'hidden' ? <EyeOff size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{t(`detail.${m.status}Note`)}</Chip>}
           {m.ai.place && <Chip>{m.ai.place}</Chip>}
+          {m.location && (
+            <a href={`https://www.openstreetmap.org/?mlat=${m.location.lat}&mlon=${m.location.lon}#map=16/${m.location.lat}/${m.location.lon}`}
+              target="_blank" rel="noopener noreferrer" className="no-underline">
+              <Chip tone="sand"><MapPin size={14} aria-hidden />{t('detail.location')}</Chip>
+            </a>
+          )}
         </div>
       </div>
 
@@ -142,12 +170,18 @@ export function MemoryDetail({ id }: { id: string }) {
 
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         <Button onClick={() => setAddingMore(true)}>{t('detail.addMore')}</Button>
+        <Button aria-pressed={m.status === 'archived'} onClick={() => setStatus(m.status === 'archived' ? undefined : 'archived')}>
+          <Archive size={18} aria-hidden />{t(m.status === 'archived' ? 'detail.unarchive' : 'detail.archive')}</Button>
+        <Button aria-pressed={m.status === 'hidden'} onClick={() => (m.status === 'hidden' ? setStatus(undefined) : hasPin() ? setStatus('hidden') : setPinFor('hide'))}>
+          <EyeOff size={18} aria-hidden />{t(m.status === 'hidden' ? 'detail.unhide' : 'detail.hide')}</Button>
         <Button onClick={() => download(`${m.ai.title}.txt`, new Blob([memoryToText(m)], { type: 'text/plain' }))}><FileText size={18} aria-hidden />{t('detail.export')}</Button>
         {hasAudio && <Button onClick={downloadAudio}><Download size={18} aria-hidden />{t('detail.downloadAudio')}</Button>}
         {hasAudio && <Button variant="danger" onClick={() => setConfirm('recording')}>{t('detail.deleteRecording')}</Button>}
         <Button variant="danger" className="col-span-full" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
       </div>
 
+      {/* The first hide asks the owner to choose the PIN, so no one else can set it later. */}
+      <PinSheet open={pinFor === 'hide'} onClose={() => setPinFor(null)} onUnlock={() => { setPinFor(null); setStatus('hidden'); }} />
       <ConfirmSheet open={confirm === 'memory'} title={t('detail.deleteTitle')} body={t('detail.deleteBody')} confirmLabel={t('c.delete')}
         onCancel={() => setConfirm(null)} onConfirm={async () => { await deleteMemory(m.id); navigate('/memories'); }} />
       <ConfirmSheet open={confirm === 'recording'} title={t('detail.deleteRecTitle')} body={t('detail.deleteRecBody')} confirmLabel={t('c.delete')}

@@ -1,0 +1,40 @@
+// 4-digit PIN in front of hidden memories. It keeps hidden notes from someone glancing at the phone;
+// the notes themselves stay readable in local storage and in backups (it is a lock, not encryption).
+import { useSyncExternalStore } from 'react';
+import { getState, updateSettings } from './store';
+
+let unlocked = false;
+let wrong = 0;
+let waitUntil = 0;
+const listeners = new Set<() => void>();
+const setUnlocked = (v: boolean) => { unlocked = v; listeners.forEach((l) => l()); };
+
+// Lock again whenever the app goes to the background (phone handed over, screen off).
+if (typeof document !== 'undefined') document.addEventListener('visibilitychange', () => { if (document.hidden) setUnlocked(false); });
+
+export const useUnlocked = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => unlocked);
+export const hasPin = () => !!getState().settings.pinHash;
+export const isPin = (pin: string) => /^\d{4}$/.test(pin);
+
+async function hash(pin: string, salt: string) {
+  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${salt}:${pin}`));
+  return [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function setPin(pin: string) {
+  if (!isPin(pin)) throw new Error('PIN must be 4 digits');
+  const salt = crypto.randomUUID();
+  updateSettings({ pinHash: `${salt}:${await hash(pin, salt)}` });
+  setUnlocked(true);
+}
+
+/** Seconds left to wait after 5 wrong tries; 0 when the PIN may be tried. */
+export const waitSeconds = (now = Date.now()) => Math.max(0, Math.ceil((waitUntil - now) / 1000));
+
+export async function checkPin(pin: string): Promise<boolean> {
+  const [salt, want] = (getState().settings.pinHash ?? '').split(':');
+  if (!salt || !want || waitSeconds() > 0) return false;
+  const ok = (await hash(pin, salt)) === want;
+  if (ok) { wrong = 0; setUnlocked(true); } else if (++wrong >= 5) { wrong = 0; waitUntil = Date.now() + 30_000; }
+  return ok;
+}

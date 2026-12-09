@@ -27,9 +27,10 @@ export function Home() {
   const hour = new Date().getHours();
   const greet = t(hour < 12 ? 'home.morning' : hour < 17 ? 'home.afternoon' : 'home.evening');
   const weekAgo = Date.now() - 7 * 864e5;
-  const thisWeek = memories.filter((m) => +new Date(m.memoryDate) > weekAgo).length;
-  const streak = streakDays(memories);
-  const recent = memories.slice(0, 3);
+  const shown = memories.filter((m) => !m.status);
+  const thisWeek = shown.filter((m) => +new Date(m.memoryDate) > weekAgo).length;
+  const streak = streakDays(memories); // archived/hidden days were still recorded
+  const recent = shown.slice(0, 3);
   const promptText = t(`prompt.${prompt}` as Key);
 
   return (

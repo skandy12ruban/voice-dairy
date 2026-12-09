@@ -82,7 +82,10 @@ export function parseBackup(data: unknown): Memory[] {
       // Recordings aren't in the backup; on another device the memory just shows "no recording".
       audioId: typeof m.audioId === 'string' ? m.audioId : undefined,
       durationSec: typeof m.durationSec === 'number' ? m.durationSec : undefined,
+      location: typeof m.location?.lat === 'number' && typeof m.location.lon === 'number'
+        && Math.abs(m.location.lat) <= 90 && Math.abs(m.location.lon) <= 180 ? { lat: m.location.lat, lon: m.location.lon } : undefined,
       favourite: m.favourite === true,
+      status: m.status === 'archived' || m.status === 'hidden' ? m.status : undefined,
     }];
   });
 }

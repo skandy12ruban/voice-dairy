@@ -45,7 +45,7 @@ def transcribe(body: TranscribeIn):
 
 class AnalyzeIn(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
-    uiLang: str = Field(default="en", pattern=r"^[a-z]{2}$")
+    replyLang: str = Field(default="en", pattern=r"^[a-z]{2}$")  # the user's spoken language
 
 
 def call_gemini(name: str, fn, *args):
@@ -60,7 +60,7 @@ def call_gemini(name: str, fn, *args):
 
 @app.post("/api/analyze")
 def analyze(body: AnalyzeIn):
-    return call_gemini("analyze", engines.analyze_gemini, body.text, body.uiLang)
+    return call_gemini("analyze", engines.analyze_gemini, body.text, body.replyLang)
 
 
 class MemoryBrief(BaseModel):
@@ -75,10 +75,10 @@ class MemoryBrief(BaseModel):
 class AnswerIn(BaseModel):
     question: str = Field(min_length=1, max_length=500)
     memories: list[MemoryBrief] = Field(max_length=120)
-    uiLang: str = Field(default="en", pattern=r"^[a-z]{2}$")
+    replyLang: str = Field(default="en", pattern=r"^[a-z]{2}$")  # the user's spoken language
     today: str = Field(max_length=40)
 
 
 @app.post("/api/answer")
 def answer(body: AnswerIn):
-    return call_gemini("answer", engines.answer_gemini, body.question, [m.model_dump() for m in body.memories], body.uiLang, body.today)
+    return call_gemini("answer", engines.answer_gemini, body.question, [m.model_dump() for m in body.memories], body.replyLang, body.today)

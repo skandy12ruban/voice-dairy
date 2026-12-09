@@ -15,7 +15,7 @@ import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
 import { TranscribeError, transcribeBlob } from '../lib/transcribe';
 import { say, stopSpeaking } from '../lib/tts';
-import type { AIResult, Engine, FollowUp } from '../lib/types';
+import type { AIResult, Engine, FollowUp, Memory } from '../lib/types';
 import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
 
 type Step = 'record' | 'processing' | 'confirm' | 'reflect' | 'review';
@@ -52,6 +52,7 @@ export function RecordFlow() {
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const liveRef = useRef<{ stop: () => string } | null>(null);
+  const locRef = useRef<Memory['location']>(undefined);
   const started = useRef(false);
   const voice = useListen();
   const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
@@ -89,6 +90,9 @@ export function RecordFlow() {
 
   async function onStart() {
     setLive('');
+    // Fetched while the person talks; denied or slow just means no pin.
+    navigator.geolocation?.getCurrentPosition((p) => { locRef.current = { lat: p.coords.latitude, lon: p.coords.longitude }; },
+      () => {}, { timeout: 20000, maximumAge: 300000 });
     const handsFree = getState().settings.handsFree;
     // Hands-free: stop by itself ~3 s after the person finishes speaking.
     if (await rec.start(handsFree ? { silenceMs: 3000, noSpeechMs: 12000, onAuto: () => onStopRef.current() } : undefined)) {
@@ -149,7 +153,7 @@ export function RecordFlow() {
 
   async function toReflect() {
     setStep('processing'); setStage(2);
-    const { ai: result, questions: qs } = await understand(text, uiLang);
+    const { ai: result, questions: qs } = await understand(text, uiLang, getState().settings.speechLang);
     setAi(result); setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText(''); setFuAudioId(undefined);
     lastAnswered.current = false;
     setStep('reflect');
@@ -226,7 +230,7 @@ export function RecordFlow() {
       id, createdAt: now.toISOString(), memoryDate: memoryDateFrom(text, now).toISOString(),
       language: detected ?? settings.speechLang, originalTranscript: text.trim(), transcriptStatus: 'confirmed',
       engine: engine === 'fallback' ? 'local' : engine, followUps: answers, ai: { ...ai, summary: summarize(text) },
-      audioId: audio?.id, durationSec: audio?.durationSec, favourite: false,
+      audioId: audio?.id, durationSec: audio?.durationSec, location: locRef.current, favourite: false,
     });
     setDraft(null);
     toast(t('review.saved'));

@@ -16,6 +16,17 @@ describe('parseBackup', () => {
     expect(m.favourite).toBe(true);
   });
 
+  it('keeps a valid location and drops a bad one', () => {
+    expect(parseBackup({ memories: [{ ...good, location: { lat: 13.08, lon: 80.27 } }] })[0].location).toEqual({ lat: 13.08, lon: 80.27 });
+    expect(parseBackup({ memories: [{ ...good, location: { lat: null, lon: '80' } }] })[0].location).toBeUndefined();
+    expect(parseBackup({ memories: [{ ...good, location: { lat: 200, lon: 0 } }] })[0].location).toBeUndefined();
+  });
+
+  it('keeps archived/hidden status and drops unknown ones', () => {
+    expect(parseBackup({ memories: [{ ...good, status: 'hidden' }] })[0].status).toBe('hidden');
+    expect(parseBackup({ memories: [{ ...good, status: 'deleted' }] })[0].status).toBeUndefined();
+  });
+
   it('drops broken entries and rejects non-backups', () => {
     expect(parseBackup({ memories: [{ id: 'x' }, { ...good, createdAt: 'nope' }, null] })).toEqual([]);
     expect(() => parseBackup({ foo: 1 })).toThrow();

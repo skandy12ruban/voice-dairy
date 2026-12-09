@@ -14,8 +14,9 @@ import type { Memory } from '../lib/types';
 type Turn = { id: number; question: string; text: string; matches: Memory[]; rated?: boolean };
 
 export function Ask() {
-  const { t, lang, locale } = useT();
-  const { memories, settings } = useAppState();
+  const { t, locale } = useT();
+  const { memories: all, settings } = useAppState();
+  const memories = all.filter((m) => m.status !== 'hidden'); // hidden memories never reach Ask or the AI
   const voice = useListen();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [input, setInput] = useState('');
@@ -41,7 +42,7 @@ export function Ask() {
       const res = await fetch('/api/answer', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          question: q, uiLang: lang, today: new Date().toDateString(),
+          question: q, replyLang: settings.speechLang, today: new Date().toDateString(),
           memories: pool.map((m) => ({
             id: m.id, date: new Date(m.memoryDate).toDateString(), title: m.ai.title,
             text: textOf(m).slice(0, 600), emotions: m.ai.emotions, place: m.ai.place,

@@ -25,7 +25,10 @@ export type Memory = {
   ai: AIResult;
   audioId?: string;
   durationSec?: number;
+  location?: { lat: number; lon: number }; // where it was recorded, if the user allowed location
   favourite: boolean;
+  // archived: off the timeline, still used by Ask. hidden: private, also kept from Ask and the AI.
+  status?: 'archived' | 'hidden';
 };
 
 export type Settings = {
@@ -40,6 +43,7 @@ export type Settings = {
   asked: number;
   helpfulYes: number;
   helpfulNo: number;
+  pinHash?: string; // "salt:sha256" of the 4-digit PIN for hidden memories
 };
 
 export type Draft = { audioId: string; durationSec: number; createdAt: string };

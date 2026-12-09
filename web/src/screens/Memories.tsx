@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Suspense, lazy, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
@@ -6,33 +6,43 @@ import { EmotionChip, Label, fmtDuration } from '../components/ui';
 import { EMOTIONS, searchText, textOf } from '../lib/memoryAI';
 import { useRoute } from '../lib/router';
 import { useAppState } from '../lib/store';
+import { useUnlocked } from '../lib/pin';
+import { PinSheet } from '../components/PinSheet';
 import type { Memory } from '../lib/types';
 import { streakDays } from './Home';
 
-type Filter = 'all' | 'favourites' | 'audio' | string; // or an emotion
+const MemoryMap = lazy(() => import('../components/MemoryMap')); // Leaflet loads only when the map is opened
+
+type Filter = 'all' | 'favourites' | 'audio' | 'archived' | 'hidden' | string; // or an emotion
 
 export function Memories() {
   const { t, locale } = useT();
-  const { memories } = useAppState();
+  const { memories: all } = useAppState();
+  const memories = useMemo(() => all.filter((m) => !m.status), [all]);
   const streak = streakDays(memories);
   const { query } = useRoute();
   const newId = query.get('new');
-  const [tab, setTab] = useState<'timeline' | 'calendar'>('timeline');
+  const [tab, setTab] = useState<'timeline' | 'calendar' | 'map'>('timeline');
   const [q, setQ] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
+  const [chosen, setFilter] = useState<Filter>('all');
+  const [askPin, setAskPin] = useState(false);
+  const unlocked = useUnlocked();
+  const filter = chosen === 'hidden' && !unlocked ? 'all' : chosen; // relocks when the app goes to the background
   const [month, setMonth] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [selectedDay, setSelectedDay] = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return memories.filter((m) => {
+    const shelved = filter === 'archived' || filter === 'hidden';
+    return all.filter((m) => {
+      if (shelved ? m.status !== filter : m.status) return false;
       if (filter === 'favourites' && !m.favourite) return false;
       if (filter === 'audio' && !m.audioId) return false;
       if ((EMOTIONS as readonly string[]).includes(filter) && !m.ai.emotions.includes(filter)) return false;
       if (!needle) return true;
       return searchText(m).includes(needle);
     });
-  }, [memories, q, filter]);
+  }, [all, q, filter]);
 
   const groups = useMemo(() => {
     const out: { label: string; items: Memory[] }[] = [];
@@ -54,6 +64,7 @@ export function Memories() {
   const filters: { id: Filter; label: string }[] = [
     { id: 'all', label: t('mem.all') }, { id: 'favourites', label: t('mem.favourites') }, { id: 'audio', label: t('mem.withAudio') },
     ...['happy', 'proud', 'calm', 'nostalgic', 'tired', 'sad'].map((e) => ({ id: e, label: t(`emo.${e}` as Key) })),
+    ...(['archived', 'hidden'] as const).filter((s) => all.some((x) => x.status === s)).map((s) => ({ id: s, label: t(`mem.${s}`) })),
   ];
 
   const timeline = (
@@ -65,11 +76,11 @@ export function Memories() {
       </label>
       <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filters">
         {filters.map((f) => (
-          <button key={f.id} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}
+          <button key={f.id} aria-pressed={filter === f.id} onClick={() => (f.id === 'hidden' && !unlocked ? setAskPin(true) : setFilter(f.id))}
             className={`h-11 shrink-0 rounded-full px-4 text-[0.9375rem] font-semibold cursor-pointer ${filter === f.id ? 'bg-ink text-ivory' : 'border-[1.5px] border-line-strong bg-surface text-ink'}`}>{f.label}</button>
         ))}
       </div>
-      {memories.length === 0 ? (
+      {all.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-3xl border border-line bg-surface p-8 text-center">
           <h2 className="m-0 text-xl font-bold">{t('mem.emptyTitle')}</h2>
           <p className="m-0 text-muted">{t('mem.emptyBody')}</p>
@@ -113,14 +124,22 @@ export function Memories() {
   return (
     <Page wide>
       <h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('mem.title')}</h1>
-      <div className="grid grid-cols-2 rounded-2xl bg-sand p-1 lg:hidden" role="tablist">
-        {(['timeline', 'calendar'] as const).map((id) => (
-          <button key={id} role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
-            className={`min-h-12 rounded-xl text-base cursor-pointer ${tab === id ? 'bg-surface font-bold text-ink shadow-sm' : 'font-semibold text-muted'}`}>{t(`mem.${id}` as Key)}</button>
+      {/* Wide screens show timeline and calendar side by side, so only Timeline and Map tabs there. */}
+      <div className="grid grid-cols-3 rounded-2xl bg-sand p-1 lg:max-w-sm lg:grid-cols-2" role="tablist">
+        {(['timeline', 'calendar', 'map'] as const).map((id) => (
+          <button key={id} role="tab" aria-selected={tab === id || (id === 'timeline' && tab === 'calendar')} onClick={() => setTab(id)}
+            className={`min-h-12 rounded-xl text-base cursor-pointer ${id === 'calendar' ? 'lg:hidden' : ''} ${tab === id ? 'bg-surface font-bold text-ink shadow-sm' : 'font-semibold text-muted'} ${id === 'timeline' && tab === 'calendar' ? 'lg:bg-surface lg:font-bold lg:text-ink lg:shadow-sm' : ''}`}>{t(`mem.${id}` as Key)}</button>
         ))}
       </div>
-      <div className="lg:hidden">{tab === 'timeline' ? timeline : calendar}</div>
-      <div className="hidden gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">{timeline}{calendar}</div>
+      {tab === 'map' ? (
+        <Suspense fallback={<p className="m-0 text-muted">…</p>}><MemoryMap memories={memories} /></Suspense>
+      ) : (
+        <>
+          <div className="lg:hidden">{tab === 'timeline' ? timeline : calendar}</div>
+          <div className="hidden gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">{timeline}{calendar}</div>
+        </>
+      )}
+      <PinSheet open={askPin} onClose={() => setAskPin(false)} onUnlock={() => { setAskPin(false); setFilter('hidden'); }} />
     </Page>
   );
 }
