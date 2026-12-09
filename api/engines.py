@@ -62,7 +62,11 @@ def decode_audio(data: bytes) -> np.ndarray:
         raise
     except Exception as e:  # av.error.*, IndexError (no audio stream): not audio we can read
         raise AudioError(f"invalid audio: {type(e).__name__}") from e
-    return np.concatenate(out).astype(np.float32) / 32768.0 if out else np.zeros(0, np.float32)
+    if not out:
+        return np.zeros(0, np.float32)
+    a = np.concatenate(out).astype(np.float32)
+    a *= 1 / 32768.0  # in place: one float32 copy, not two
+    return a
 
 
 def to_wav(samples: np.ndarray) -> bytes:
@@ -221,11 +225,12 @@ def native_script(text: str, lang: str) -> str:
 
 def transcribe_local(samples: np.ndarray, candidates: list[str], prefer: str | None = None, context: str | None = None) -> dict:
     model = local_model()
-    _, _, all_probs = model.detect_language(samples)
-    allowed = [(lang, p) for lang, p in all_probs if lang in candidates]
-    lang, prob = pick_language(allowed, all_probs[0], prefer)
-    if prefer and lang != prefer and samples.size < SHORT_CLIP_S * 16000 and prefer in candidates:
-        lang, prob = prefer, dict(all_probs).get(prefer, 0.0)
+    if prefer in candidates and samples.size < SHORT_CLIP_S * 16000:
+        lang, prob = prefer, None  # too short to trust a guess: skip the detection pass (a full encoder run) entirely
+    else:
+        _, _, all_probs = model.detect_language(samples)
+        allowed = [(lang, p) for lang, p in all_probs if lang in candidates]
+        lang, prob = pick_language(allowed, all_probs[0], prefer)
     # The previous clip's own words beat any fixed hint: spelling and names carry across the 5 s cut. The fixed Tamil hint
     # is gone: on 5 s clips Whisper copied it into short or quiet audio and looped on its words (a 21 s Tamil memory: 92-98%
     # character error with it, 27% without; eval clips 35% either way). English words in Tamil script are now fixed once
@@ -250,7 +255,7 @@ def transcribe_local(samples: np.ndarray, candidates: list[str], prefer: str | N
         "text": text,
         "detectedLanguage": detected,
         "mixed": detected != lang,
-        "languageProb": round(float(prob), 3),
+        "languageProb": None if prob is None else round(float(prob), 3),
         "engine": "local",
         "words": words,
         "noSpeechProb": round(sum(s.no_speech_prob for s in segments) / n, 3) if segments else 1.0,

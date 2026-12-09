@@ -162,16 +162,19 @@ def main():
         wav = clip_wav(c, a.synth)
         # What the app does: ~5 s clips, every language a candidate, the chosen language as a hint, the previous clip's
         # text as context, then one /api/fix-script for the whole memory. Fixed 5 s cuts (the app cuts at a pause) are harsher.
-        langs = ["ta", "en", "hi", "te", "kn", "ml", "bn", "mr"]
         parts, s, err, ctx = [], 0.0, None, None
         for chunk in wav_chunks(wav.read_bytes(), 5):
-            body = {"audio": base64.b64encode(chunk).decode(), "languages": langs, "prefer": c["lang"], "context": ctx}
+            body = {"audio": base64.b64encode(chunk).decode(), "prefer": c["lang"], "context": ctx}
             r, t, e = post(a.base, "/api/transcribe", body)
             s += t; err = err or e
             if r and not r.get("silent"):
                 parts.append(r); ctx = r["text"][-120:]
+        chars = {}  # same rule as the app's mergeResults: the language with the most transcribed characters
+        for p in parts:
+            if p.get("detectedLanguage"):
+                chars[p["detectedLanguage"]] = chars.get(p["detectedLanguage"], 0) + len(p["text"])
         merged = {"text": " ".join(p["text"].strip() for p in parts), "words": [w for p in parts for w in p.get("words", [])],
-                  "detectedLanguage": max(parts, key=lambda p: len(p["text"]))["detectedLanguage"] if parts else None}
+                  "detectedLanguage": max(chars, key=chars.get) if chars else None}
         res = merged
         if merged["text"] and merged["detectedLanguage"] not in (None, "en"):
             fixed, t, _ = post(a.base, "/api/fix-script", {"text": merged["text"], "language": merged["detectedLanguage"], "words": merged["words"]})
@@ -180,7 +183,7 @@ def main():
         lat["transcribe"].append(s)
         hyp = res.get("text", "")
         clips.append({"id": c["id"], "lang": c["lang"], "ref": c["text"], "hyp": hyp, "error": err, "seconds": round(s, 2),
-                      "detected": (res or {}).get("detectedLanguage"), "wer": round(wer(c["text"], hyp), 3), "cer": round(cer(c["text"], hyp), 3)})
+                      "detected": res.get("detectedLanguage"), "wer": round(wer(c["text"], hyp), 3), "cer": round(cer(c["text"], hyp), 3)})
         analyse(c)
         print(f"  {c['id']:<16} WER {clips[-1]['wer']:.2f}  {clips[-1]['seconds']:.1f}s  {hyp[:60]}", flush=True)
 

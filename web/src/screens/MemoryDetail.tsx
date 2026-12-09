@@ -200,7 +200,7 @@ export function MemoryDetail({ id }: { id: string }) {
           {hasAudio && <Button onClick={downloadAudio}><Download size={18} aria-hidden />{t('detail.downloadAudio')}</Button>}
           {hasAudio && <Button variant="danger" onClick={() => setConfirm('recording')}>{t('detail.deleteRecording')}</Button>}
           <Button variant="danger" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
-          <Button variant="ghost" onClick={() => {}}>{t('c.cancel')}</Button>
+          <Button variant="ghost" onClick={() => setMoreOpen(false)}>{t('c.cancel')}</Button>
         </div>
       </Sheet>
 

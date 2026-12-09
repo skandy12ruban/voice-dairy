@@ -1,6 +1,5 @@
 import base64
 import io
-import wave
 
 import numpy as np
 from fastapi.testclient import TestClient
@@ -11,14 +10,7 @@ from main import app
 client = TestClient(app)
 
 
-def wav_bytes(samples: np.ndarray) -> bytes:
-    buf = io.BytesIO()
-    with wave.open(buf, "wb") as w:
-        w.setnchannels(1)
-        w.setsampwidth(2)
-        w.setframerate(16000)
-        w.writeframes((samples * 32767).astype(np.int16).tobytes())
-    return buf.getvalue()
+wav_bytes = engines.to_wav
 
 
 def b64(samples):

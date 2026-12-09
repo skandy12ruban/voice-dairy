@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
-import { Label, toast } from '../components/ui';
-import { candidates } from '../lib/languages';
+import { Card, Label, toast } from '../components/ui';
+import { CANDIDATES } from '../lib/languages';
 import { answer, textOf } from '../lib/memoryAI';
 import { navigate, useRoute } from '../lib/router';
 import { getState, updateSettings, useAppState } from '../lib/store';
@@ -83,7 +83,7 @@ export function Ask() {
     if (voice.phase === 'listening') return voice.finish();
     if (voice.phase !== 'idle') return;
     try {
-      const heard = await voice.listen(candidates(), settings.speechLang, { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
+      const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
       if (heard) ask(heard.text);
       else if (heard === null) toast(t('p.silence'));
     } catch (e) {
@@ -111,7 +111,7 @@ export function Ask() {
         {turns.map((turn) => (
           <div key={turn.id} className="fade-up flex flex-col gap-3">
             <div className="max-w-[85%] self-end rounded-[20px_20px_6px_20px] bg-primary px-4 py-3.5 text-lg text-on-primary">{turn.question}</div>
-            <div className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-4">
+            <Card className="flex flex-col gap-3 p-4">
               <span className="flex items-center gap-1.5 text-sm font-bold text-primary"><Sparkles size={14} aria-hidden />{t('app.name')}</span>
               <span className="text-lg leading-snug">{turn.text}</span>
               {turn.support && <SupportCard />}
@@ -137,7 +137,7 @@ export function Ask() {
                   </>
                 )}
               </div>
-            </div>
+            </Card>
           </div>
         ))}
         {thinking && <p className="m-0 flex items-center gap-2 text-muted"><Loader2 className="animate-spin" size={18} />{t('ask.thinking')}</p>}

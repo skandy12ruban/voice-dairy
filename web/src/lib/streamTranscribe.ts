@@ -26,10 +26,10 @@ export function mergeResults(parts: TranscribeResult[]): TranscribeResult {
   };
 }
 
-type Slot = { blob: Blob; result?: TranscribeResult; pending?: Promise<void> };
+type Slot = { blob: Blob; result?: TranscribeResult; pending: Promise<void> };
 
 /** Transcribes each clip while the person is still talking, so at "stop" only the last clip is left to wait for. */
-export function createStreamTranscriber(langs: string[], onText: (text: string) => void, prefer?: string) {
+export function createStreamTranscriber(langs: string[], onText?: (text: string) => void, prefer?: string) {
   const slots: Slot[] = [];
   let pinned: string | null = prefer ?? null; // the language heard so far; the server only uses it when a clip's own guess is unsure
 
@@ -43,7 +43,7 @@ export function createStreamTranscriber(langs: string[], onText: (text: string) 
           const r = await transcribeBlob(s.blob, langs, pinned ?? undefined, prev && !prev.silent ? prev.text.slice(-120) : undefined);
           s.result = r;
           if (!r.silent && !r.mixed && (r.languageProb ?? 0) >= 0.7 && r.detectedLanguage) pinned = r.detectedLanguage;
-          onText(slots.filter((x) => x.result && !x.result.silent).map((x) => x.result!.text.trim()).join(' '));
+          onText?.(slots.filter((x) => x.result && !x.result.silent).map((x) => x.result!.text.trim()).join(' '));
           return;
         } catch (e) {
           if (attempt || (e instanceof TranscribeError && e.kind === 'audio')) throw e; // server busy (503) or a blip: once more
@@ -57,10 +57,10 @@ export function createStreamTranscriber(langs: string[], onText: (text: string) 
 
   return {
     // A clip under 1 KB is just a container header with no audio frames (seen when the mic stream delivers nothing): it can't be decoded and holds no speech.
-    add(blob: Blob) { if (blob.size < 1000) return; const s: Slot = { blob }; slots.push(s); void run(s); },
+    add(blob: Blob) { if (blob.size < 1000) return; const s = { blob } as Slot; slots.push(s); void run(s); },
     /** Resolves when every clip is transcribed; clips that failed are tried again. Throws a TranscribeError if one still fails. */
     async finish(): Promise<TranscribeResult> {
-      await Promise.all(slots.map((s) => (s.result ? undefined : (s.pending ?? run(s)).catch(() => run(s)))));
+      await Promise.all(slots.map((s) => (s.result ? undefined : s.pending.catch(() => run(s)))));
       return mergeResults(slots.map((s) => s.result!));
     },
   };

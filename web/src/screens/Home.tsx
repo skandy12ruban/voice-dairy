@@ -3,7 +3,7 @@ import { ChevronRight, Keyboard, Mic, Settings as Gear, Sparkles } from 'lucide-
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
 import { MemoryThumb } from '../components/Photos';
-import { EmotionChip, RecordButton, emotionTone, fmtDuration } from '../components/ui';
+import { Card, EmotionChip, RecordButton, emotionTone, fmtDuration } from '../components/ui';
 import { textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { useAppState } from '../lib/store';
@@ -48,7 +48,7 @@ export function Home() {
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">
-          <section className="flex flex-col gap-2 rounded-[24px] border border-line bg-surface p-5 lg:p-6">
+          <Card className="flex flex-col gap-2 p-5 lg:p-6">
             <span className="flex items-center gap-1.5 text-[0.8125rem] font-bold uppercase tracking-[0.06em] text-primary"><Sparkles size={14} aria-hidden />{t('home.todaysPrompt')}</span>
             <span className="text-xl leading-snug font-bold">{promptText}</span>
             <div className="mt-2 flex flex-wrap gap-2.5">
@@ -58,7 +58,7 @@ export function Home() {
               <button onClick={() => { const n = (prompt + 1) % PROMPTS; setPrompt(n); say(t(`prompt.${n}` as Key)); }}
                 className="press h-11 rounded-full border-[1.5px] border-line-strong bg-surface px-4 text-[0.9375rem] font-bold text-ink cursor-pointer">{t('home.newPrompt')}</button>
             </div>
-          </section>
+          </Card>
 
           {/* Phones: the mic stands on its own under the prompt. Wide screens: a card beside its text. */}
           <section className="flex flex-col items-center gap-3 pt-2 text-center lg:flex-row lg:gap-8 lg:rounded-[24px] lg:border lg:border-line lg:bg-surface lg:p-8 lg:text-left">
@@ -93,12 +93,12 @@ export function Home() {
 
         <aside className="hidden flex-col gap-5 lg:flex">
           <MoodWeek memories={shown} />
-          <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-5">
+          <Card className="flex flex-col gap-3 p-5">
             <h2 className="m-0 text-lg font-bold">{t('nav.askLong')}</h2>
             {(['ask.s2', 'ask.s0'] as Key[]).map((k) => (
               <a key={k} href={`#/ask?q=${encodeURIComponent(t(k))}`} className="press rounded-2xl bg-soft px-4 py-3 text-[0.9375rem] font-semibold text-ink no-underline hover:bg-lav">“{t(k)}”</a>
             ))}
-          </section>
+          </Card>
         </aside>
       </div>
     </Page>
@@ -148,7 +148,7 @@ function MoodWeek({ memories }: { memories: Memory[] }) {
   const moods = days.map((d) => memories.find((m) => new Date(m.memoryDate).toDateString() === d.toDateString())?.ai.emotions[0]); // newest first
   const legend = [...new Set(moods.filter((e): e is string => !!e))];
   return (
-    <section className="flex flex-col gap-3 rounded-[24px] border border-line bg-surface p-5">
+    <Card className="flex flex-col gap-3 p-5">
       <h2 className="m-0 text-lg font-bold">{t('home.moodsWeek')}</h2>
       <div className="grid grid-cols-7 gap-1.5">
         {days.map((d, i) => (
@@ -163,6 +163,6 @@ function MoodWeek({ memories }: { memories: Memory[] }) {
         {legend.map((e) => <span key={e} className="flex items-center gap-1.5"><span className={`size-2.5 rounded-sm ${emotionTone(e)}`} />{t(`emo.${e}` as Key)}</span>)}
         <span className="flex items-center gap-1.5"><span className="size-2.5 rounded-sm border border-line-strong bg-soft" />{t('home.noEntry')}</span>
       </div>
-    </section>
+    </Card>
   );
 }

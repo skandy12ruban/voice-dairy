@@ -17,7 +17,7 @@ export function useListen() {
     cancelled.current = false;
     const quiet = new Promise<void>((r) => { resolveRef.current = r; });
     // Same as the memory recording: ~5 s clips are transcribed while the person is still talking, so only the last is left at the end.
-    const tx = createStreamTranscriber(langs, () => {}, prefer);
+    const tx = createStreamTranscriber(langs, undefined, prefer);
     const ok = await start({ silenceMs: opts.silenceMs ?? 1400, noSpeechMs: opts.noSpeechMs ?? 6000, maxMs: opts.maxMs ?? 15000, onAuto: () => resolveRef.current?.() }, { ms: 5_000, onSegment: tx.add });
     if (!ok) throw new Error('microphone unavailable');
     setPhase('listening');
