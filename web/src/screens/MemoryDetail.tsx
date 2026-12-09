@@ -1,4 +1,7 @@
 import { Suspense, lazy, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
 import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
@@ -14,14 +17,27 @@ import { PinSheet } from '../components/PinSheet';
 import { Photos } from '../components/Photos';
 import { SupportCard } from '../components/SupportCard';
 import { inCrisis } from '../lib/safety';
+import { toB64 } from '../lib/backup';
 
 const LocationPicker = lazy(() => import('../components/LocationPicker')); // Leaflet loads only when opened
 
 export function download(name: string, blob: Blob) {
+  if (Capacitor.isNativePlatform()) return void shareFile(name, blob).catch(() => {}); // rejects when the person closes the share sheet
   const url = URL.createObjectURL(blob);
   const a = Object.assign(document.createElement('a'), { href: url, download: name });
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Android and iOS web views ignore <a download>: save the file to the app's cache, then open the share sheet
+ *  (Save to Files, Drive, WhatsApp...). */
+async function shareFile(name: string, blob: Blob) {
+  const { uri } = await Filesystem.writeFile({
+    path: name.replace(/[\\/:*?"<>|]/g, '-'), // a memory title can contain /, which would be read as a folder
+    data: toB64(new Uint8Array(await blob.arrayBuffer())),
+    directory: Directory.Cache,
+  });
+  await Share.share({ files: [uri] });
 }
 
 export function memoryToText(m: Memory) {

@@ -364,3 +364,11 @@ def test_short_tail_clip_keeps_the_recordings_language(monkeypatch):
     assert Model.lang == "ta"  # under 2 s: the guess is noise
     engines.transcribe_local(np.zeros(16000 * 5), engines.DEFAULT_LANGS, "ta")
     assert Model.lang == "en"  # a full clip with a confident switch still wins
+
+
+def test_mobile_app_origins_get_cors_and_others_do_not():
+    for origin in ("https://localhost", "capacitor://localhost"):
+        r = client.options("/api/health", headers={"Origin": origin, "Access-Control-Request-Method": "POST"})
+        assert r.headers.get("access-control-allow-origin") == origin
+    r = client.options("/api/health", headers={"Origin": "https://evil.example", "Access-Control-Request-Method": "POST"})
+    assert "access-control-allow-origin" not in r.headers

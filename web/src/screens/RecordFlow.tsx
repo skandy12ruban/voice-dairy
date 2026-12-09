@@ -93,9 +93,6 @@ export function RecordFlow() {
 
   async function onStart() {
     setLive(''); setPartial('');
-    // Fetched while the person talks; denied or slow just means no pin.
-    navigator.geolocation?.getCurrentPosition((p) => { locRef.current = { lat: p.coords.latitude, lon: p.coords.longitude }; },
-      () => {}, { timeout: 20000, maximumAge: 300000 });
     const stream = createStreamTranscriber(CANDIDATES, setPartial, getState().settings.speechLang);
     tx.current = stream;
     // Default: a pause to think must not end the memory, so only a full minute of silence stops it. Hands-free (opt-in)
@@ -105,6 +102,11 @@ export function RecordFlow() {
     const quiet = getState().settings.handsFree ? { silenceMs: 3_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
     if (await rec.start({ ...quiet, maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
       liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => setLive(`${f} ${i}`.trim()));
+      // Asked only once the mic is granted: one prompt at a time, and on Android two overlapping prompts crash
+      // Capacitor (its web view keeps a single pending permission callback). Fetched while the person talks;
+      // denied or slow just means no pin.
+      navigator.geolocation?.getCurrentPosition((p) => { locRef.current = { lat: p.coords.latitude, lon: p.coords.longitude }; },
+        () => {}, { timeout: 20000, maximumAge: 300000 });
     }
   }
 
@@ -302,7 +304,7 @@ export function RecordFlow() {
   const unsure = words.filter((w) => w.p < UNSURE_P).length;
 
   return (
-    <div key={step} className="fade-in mx-auto flex min-h-dvh w-full max-w-[640px] flex-col gap-5 px-5 pt-10 pb-8 sm:px-8">
+    <div key={step} className="fade-in mx-auto flex min-h-(--app-h) w-full max-w-[640px] flex-col gap-5 px-5 pt-10 pb-8 sm:px-8">
       {step === 'record' && (
         <div className="flex flex-1 flex-col items-center gap-5 text-center">
           {/* full-bleed wash so the tint has no hard box edges */}

@@ -15,6 +15,7 @@ import threading
 import time
 from pathlib import Path
 
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
@@ -29,6 +30,8 @@ REF_TEXT = "என் சித்தப்பா தஞ்சையில் �
 STEPS = int(os.getenv("DHVAANI_STEPS") or 8)  # 8 ≈ real time on a laptop CPU; 16 = higher quality, ~2.5x slower
 
 app = FastAPI(title="Voice Diary TTS")
+# The Android and iOS apps load the page from the device (these origins), not from this server, so calls need CORS.
+app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 state = {"status": "starting", "error": None}
 model = None
 lock = threading.Lock()  # one synthesis at a time on CPU

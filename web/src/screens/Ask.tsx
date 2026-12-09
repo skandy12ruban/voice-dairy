@@ -13,6 +13,7 @@ import { say, speak, stopSpeaking } from '../lib/tts';
 import type { Memory } from '../lib/types';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
+import { apiUrl } from '../lib/api';
 
 type Turn = { id: number; question: string; text: string; matches: Memory[]; rated?: boolean; support?: boolean };
 
@@ -51,7 +52,7 @@ export function Ask() {
     try {
       // AI answer grounded only in saved memories: local matches first, then the most recent ones.
       const pool = [...local.matches, ...memories.filter((m) => !local.matches.includes(m))].slice(0, 80);
-      const res = await fetch('/api/answer', {
+      const res = await fetch(apiUrl('/api/answer'), {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: q, replyLang: settings.speechLang, today: new Date().toDateString(),
@@ -101,7 +102,7 @@ export function Ask() {
   const thinking = busy || voice.phase === 'thinking';
 
   return (
-    <Page className="min-h-[calc(100dvh-112px)] lg:min-h-[calc(100dvh-40px)]">
+    <Page className="min-h-[calc(var(--app-h)-112px)] lg:min-h-[calc(100dvh-40px)]">
       <div>
         <h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('nav.askLong')}</h1>
         <p className="m-0 text-base text-muted lg:text-lg">{t('ask.subtitle')}</p>

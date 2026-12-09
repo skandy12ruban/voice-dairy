@@ -119,6 +119,13 @@ html { font-size: 87.5%; }
 html[data-size="lg"] { font-size: 98.4375%; }
 html[data-size="xl"] { font-size: 109.375%; }
 
+/* Notches, status and navigation bars (installed PWA, Android and iOS apps): fixed bars pad themselves. */
+/* Screen height minus those bars: full-screen pages use it, so the #root padding does not push them past the screen. */
+:root { --app-h: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
+#root { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+/* Content scrolling up under a transparent status bar would sit behind the clock: cover it. Under sheets (z-40). */
+#root::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 35; height: env(safe-area-inset-top); background: var(--color-ivory); pointer-events: none; }
+
 body {
   margin: 0;
   background: var(--color-ivory);

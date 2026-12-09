@@ -2,6 +2,7 @@
 // as NDJSON; each plays as soon as it arrives, queued gap-free on one AudioContext.
 import { fromB64 } from './backup';
 import { getState } from './store';
+import { apiUrl } from './api';
 
 let ctx: AudioContext | null = null;
 let session = 0;
@@ -34,7 +35,7 @@ export async function speak(text: string): Promise<void> {
   controller = new AbortController();
   let res: Response;
   try {
-    res = await fetch('/api/tts/speak', {
+    res = await fetch(apiUrl('/api/tts/speak'), {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text }), signal: controller.signal,
     });
@@ -85,7 +86,7 @@ export type VoiceStatus = 'ready' | 'loading' | 'starting' | 'error' | 'offline'
 
 export async function voiceStatus(): Promise<VoiceStatus> {
   try {
-    const r = await fetch('/api/tts/health');
+    const r = await fetch(apiUrl('/api/tts/health'));
     return r.ok ? (await r.json()).status : 'offline';
   } catch {
     return 'offline';
@@ -94,10 +95,10 @@ export async function voiceStatus(): Promise<VoiceStatus> {
 
 /** Tell the voice service the user is busy (recording / transcribing) so background work pauses. */
 export function markActivity() {
-  fetch('/api/tts/activity', { method: 'POST' }).catch(() => {});
+  fetch(apiUrl('/api/tts/activity'), { method: 'POST' }).catch(() => {});
 }
 
 /** Ask the server to pre-generate fixed prompts so they play instantly. */
 export function prewarm(texts: string[]) {
-  fetch('/api/tts/prewarm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts }) }).catch(() => {});
+  fetch(apiUrl('/api/tts/prewarm'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts }) }).catch(() => {});
 }

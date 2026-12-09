@@ -1,6 +1,7 @@
 import { analyze, followUps, summarize } from './memoryAI';
 import { inCrisis } from './safety';
 import type { AIResult } from './types';
+import { apiUrl } from './api';
 
 /** Gemini on the server when GEMINI_API_KEY is set; otherwise (or on any failure) the on-device rules. */
 export async function understand(text: string, uiLang: string, replyLang: string): Promise<{ ai: AIResult; questions: string[] }> {
@@ -8,7 +9,7 @@ export async function understand(text: string, uiLang: string, replyLang: string
   // A memory about wanting to die stays on the phone: no Gemini, and no questions that probe; the app shows helplines.
   if (inCrisis(text)) return { ai: local, questions: [] };
   try {
-    const res = await fetch('/api/analyze', {
+    const res = await fetch(apiUrl('/api/analyze'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, replyLang }),
