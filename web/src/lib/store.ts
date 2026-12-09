@@ -8,7 +8,7 @@ type State = { memories: Memory[]; settings: Settings; draft: Draft | null };
 const KEY = 'voice-diary:v1';
 
 const DEFAULT_SETTINGS: Settings = {
-  onboarded: false, speechLang: 'en', appLang: 'en', textSize: 'md', theme: 'light', readAloud: true,
+  onboarded: false, speechLang: 'en', appLang: 'en', textSize: 'md', theme: 'light', readAloud: true, handsFree: false,
   userName: '', asked: 0, helpfulYes: 0, helpfulNo: 0,
 };
 

@@ -1,5 +1,5 @@
 import { Suspense, lazy, useState } from 'react';
-import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, Pencil, Trash2, UserRound, Volume2 } from 'lucide-react';
+import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
@@ -46,6 +46,7 @@ export function MemoryDetail({ id }: { id: string }) {
   const [confirm, setConfirm] = useState<'memory' | 'recording' | null>(null);
   const [pinFor, setPinFor] = useState<'view' | 'hide' | null>(null);
   const [picking, setPicking] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
   const unlocked = useUnlocked();
 
   if (!m) {
@@ -122,7 +123,7 @@ export function MemoryDetail({ id }: { id: string }) {
           {m.ai.category && <Chip>{t(`cat.${m.ai.category}` as Key)}</Chip>}
           {m.ai.people.map((p) => <Chip key={p} tone="lav"><UserRound size={14} aria-hidden />{p}</Chip>)}
           {m.status && <Chip tone="sand" dashed>{m.status === 'hidden' ? <EyeOff size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{t(`detail.${m.status}Note`)}</Chip>}
-          {m.ai.place && <Chip>{m.ai.place}</Chip>}
+          {m.ai.place && <Chip tone="sage"><MapPin size={14} aria-hidden />{m.ai.place}</Chip>}
           {m.location && (
             <a href={`https://www.openstreetmap.org/?mlat=${m.location.lat}&mlon=${m.location.lon}#map=16/${m.location.lat}/${m.location.lon}`}
               target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center no-underline">
@@ -143,6 +144,7 @@ export function MemoryDetail({ id }: { id: string }) {
         </div>
       </Card>
 
+      <Card className="flex flex-col gap-3 p-4">
       <section className="flex flex-col gap-1.5">
         <Label>{m.editedTranscript && !editing ? t('detail.edited') : t('review.whatYouSaid')}</Label>
         {editing ? (
@@ -153,6 +155,11 @@ export function MemoryDetail({ id }: { id: string }) {
           <details className="text-[0.9375rem] text-muted"><summary className="cursor-pointer">{t('detail.original')}</summary><p className="m-0 mt-1">{m.originalTranscript}</p></details>
         )}
       </section>
+        <section className="flex flex-col gap-1.5 border-t border-line pt-3">
+          <Label>{t('review.summary')}</Label>
+          <p className="m-0 text-base leading-relaxed text-body">{m.ai.summary}</p>
+        </section>
+      </Card>
 
       {inCrisis(text) && <SupportCard />}
 
@@ -167,11 +174,6 @@ export function MemoryDetail({ id }: { id: string }) {
         </section>
       ))}
 
-      <section className="rounded-2xl bg-soft px-4 py-3">
-        <Label>{t('review.summary')}</Label>
-        <p className="m-0 mt-1 text-base text-body">{m.ai.summary}</p>
-      </section>
-
       {addingMore ? (
         <Card className="flex flex-col gap-3 p-4">
           <Label>{t('detail.addMorePrompt')}</Label>
@@ -181,17 +183,26 @@ export function MemoryDetail({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-        <Button onClick={() => setAddingMore(true)}>{t('detail.addMore')}</Button>
-        <Button aria-pressed={m.status === 'archived'} onClick={() => setStatus(m.status === 'archived' ? undefined : 'archived')}>
-          <Archive size={18} aria-hidden />{t(m.status === 'archived' ? 'detail.unarchive' : 'detail.archive')}</Button>
-        <Button aria-pressed={m.status === 'hidden'} onClick={() => (m.status === 'hidden' ? setStatus(undefined) : hasPin() ? setStatus('hidden') : setPinFor('hide'))}>
-          <EyeOff size={18} aria-hidden />{t(m.status === 'hidden' ? 'detail.unhide' : 'detail.hide')}</Button>
-        <Button onClick={() => download(`${m.ai.title}.txt`, new Blob([memoryToText(m)], { type: 'text/plain' }))}><FileText size={18} aria-hidden />{t('detail.export')}</Button>
-        {hasAudio && <Button onClick={downloadAudio}><Download size={18} aria-hidden />{t('detail.downloadAudio')}</Button>}
-        {hasAudio && <Button variant="danger" onClick={() => setConfirm('recording')}>{t('detail.deleteRecording')}</Button>}
-        <Button variant="danger" className="col-span-full" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
+      {/* Main actions stay at the bottom of the screen; the rarer ones sit in the "More options" sheet. */}
+      <div className="sticky bottom-0 -mx-5 mt-2 grid grid-cols-2 gap-2.5 bg-gradient-to-t from-ivory from-70% to-transparent px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8">
+        <Button onClick={() => setMoreOpen(true)}><MoreHorizontal size={20} aria-hidden />{t('detail.moreActions')}</Button>
+        <Button variant="primary" onClick={() => setAddingMore(true)}><Plus size={20} aria-hidden />{t('detail.addMore')}</Button>
       </div>
+
+      <Sheet open={moreOpen} onClose={() => setMoreOpen(false)} label={t('detail.moreActions')}>
+        {/* Each action closes this sheet first, so a confirm or PIN sheet it opens is not stacked on top of it. */}
+        <div className="flex flex-col gap-2.5" onClick={() => setMoreOpen(false)}>
+          <Button aria-pressed={m.status === 'archived'} onClick={() => setStatus(m.status === 'archived' ? undefined : 'archived')}>
+            <Archive size={18} aria-hidden />{t(m.status === 'archived' ? 'detail.unarchive' : 'detail.archive')}</Button>
+          <Button aria-pressed={m.status === 'hidden'} onClick={() => (m.status === 'hidden' ? setStatus(undefined) : hasPin() ? setStatus('hidden') : setPinFor('hide'))}>
+            <EyeOff size={18} aria-hidden />{t(m.status === 'hidden' ? 'detail.unhide' : 'detail.hide')}</Button>
+          <Button onClick={() => download(`${m.ai.title}.txt`, new Blob([memoryToText(m)], { type: 'text/plain' }))}><FileText size={18} aria-hidden />{t('detail.export')}</Button>
+          {hasAudio && <Button onClick={downloadAudio}><Download size={18} aria-hidden />{t('detail.downloadAudio')}</Button>}
+          {hasAudio && <Button variant="danger" onClick={() => setConfirm('recording')}>{t('detail.deleteRecording')}</Button>}
+          <Button variant="danger" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
+          <Button variant="ghost" onClick={() => {}}>{t('c.cancel')}</Button>
+        </div>
+      </Sheet>
 
       <Sheet open={picking} onClose={() => setPicking(false)} label={t('loc.title')}>
         <Suspense fallback={<p className="m-0 text-muted">…</p>}>

@@ -39,6 +39,7 @@ export type Settings = {
   textSize: 'md' | 'lg' | 'xl';
   theme: 'light' | 'dark';
   readAloud: boolean;
+  handsFree: boolean;
   userName: string;
   asked: number;
   helpfulYes: number;

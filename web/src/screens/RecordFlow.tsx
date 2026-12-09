@@ -99,10 +99,12 @@ export function RecordFlow() {
       () => {}, { timeout: 20000, maximumAge: 300000 });
     const stream = createStreamTranscriber(candidates(), setPartial, getState().settings.speechLang);
     tx.current = stream;
-    // No stop-on-silence: a pause to think must not end the memory. Every ~5 s of speech is transcribed in the
-    // background instead, so only the last clip is left to wait for after "stop". maxMs only guards a mic left on.
+    // Default: a pause to think must not end the memory, so only a full minute of silence stops it. Hands-free (opt-in)
+    // stops ~3 s after the person finishes. maxMs only guards a mic left on.
+    // Every ~5 s of speech is transcribed in the background, so only the last clip is left to wait for after "stop".
     // 5 s measured as accurate as 10 s (0.97 vs script); 4 s dropped to 0.87 and 3 s to 0.52, so don't go lower.
-    if (await rec.start({ maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
+    const quiet = getState().settings.handsFree ? { silenceMs: 3_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
+    if (await rec.start({ ...quiet, maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
       liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => setLive(`${f} ${i}`.trim()));
     }
   }
@@ -328,7 +330,7 @@ export function RecordFlow() {
                   : <Button size="lg" onClick={rec.pause}><Pause aria-hidden />{t('rec.pause')}</Button>}
                 <Button size="lg" variant="dark" onClick={onStop}><Square aria-hidden />{t('rec.stop')}</Button>
               </div>
-              <span className="text-[0.9375rem] text-muted">{t('rec.yourSpace')}</span>
+              <span className="text-[0.9375rem] text-muted">{settings.handsFree ? t('rec.autoStop') : t('rec.yourSpace')}</span>
             </>
           ) : (
             <>

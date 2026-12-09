@@ -47,7 +47,7 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
       {/* Mobile bottom nav */}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[88px] items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
         <NavLink active={tab === 'home'} href="/home" icon={items[0].icon} label={t('nav.home')} />
-        <NavLink active={false} href="/record?auto=1" icon={<Mic aria-hidden />} label={t('nav.record')} />
+        <NavLink active={false} fab href="/record?auto=1" icon={<Mic aria-hidden />} label={t('nav.record')} />
         <NavLink active={tab === 'memories'} href="/memories" icon={items[1].icon} label={t('nav.memories')} />
         <NavLink active={tab === 'ask'} href="/ask" icon={items[2].icon} label={t('nav.ask')} />
       </nav>
@@ -55,16 +55,19 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
   );
 }
 
-function NavLink({ active, href, icon, label }: { active: boolean; href: string; icon: ReactNode; label: string }) {
+function NavLink({ active, href, icon, label, fab }: { active: boolean; href: string; icon: ReactNode; label: string; fab?: boolean }) {
   return (
     <a href={`#${href}`} aria-current={active ? 'page' : undefined}
-      className={`flex min-h-14 min-w-0 flex-auto flex-col items-center justify-center gap-1 px-0.5 text-center text-[0.75rem] leading-tight no-underline ${active ? 'font-bold text-lav-ink' : 'font-semibold text-muted'}`}>
-      <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${active ? 'bg-lav text-primary' : ''}`}>{icon}</span>{label}
+      className={`flex min-h-14 min-w-0 flex-auto flex-col items-center justify-center gap-1 px-0.5 text-center text-[0.75rem] leading-tight no-underline ${active ? 'font-bold text-primary' : 'font-semibold text-muted'}`}>
+      {fab
+        ? <span className="-mt-7 flex size-14 items-center justify-center rounded-full bg-primary text-on-primary shadow-[0_0_0_6px_var(--color-surface)]">{icon}</span>
+        : <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${active ? 'text-primary' : ''}`}>{icon}</span>}
+      {label}
     </a>
   );
 }
 
 /** Page container: narrow column on phones, roomy on desktop. */
-export const Page = ({ children, wide }: { children: ReactNode; wide?: boolean }) => (
-  <div className={`mx-auto flex w-full flex-col gap-5 px-5 pt-12 sm:px-8 lg:pt-10 ${wide ? 'max-w-[1180px]' : 'max-w-[760px]'}`}>{children}</div>
+export const Page = ({ children, wide, className = '' }: { children: ReactNode; wide?: boolean; className?: string }) => (
+  <div className={`mx-auto flex w-full flex-col gap-5 px-5 pt-12 sm:px-8 lg:pt-10 ${wide ? 'max-w-[1180px]' : 'max-w-[760px]'} ${className}`}>{children}</div>
 );

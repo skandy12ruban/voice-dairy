@@ -12,13 +12,13 @@ const VARIANTS = {
   dark: 'bg-ink text-ivory border-0 hover:opacity-90',
   ghost: 'bg-transparent text-primary border-0 hover:bg-lav-soft',
 };
-const SIZES = { lg: 'min-h-16 px-6 text-xl rounded-[20px]', md: 'min-h-14 px-5 text-[1.0625rem] rounded-[18px]', sm: 'min-h-11 px-4 text-[0.9375rem] rounded-full' };
+const SIZES = { lg: 'min-h-16 px-7 text-xl rounded-full', md: 'min-h-14 px-6 text-[1.0625rem] rounded-full', sm: 'min-h-11 px-4 text-[0.9375rem] rounded-full' };
 
 export function Button({ variant = 'secondary', size = 'md', className = '', ...p }: BtnProps) {
   return (
     <button
       {...p}
-      className={`inline-flex items-center justify-center gap-2.5 font-semibold press disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      className={`inline-flex items-center justify-center gap-2.5 font-bold press disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
     />
   );
 }
@@ -32,23 +32,36 @@ export function IconButton({ label, children, className = '', ...p }: ButtonHTML
   );
 }
 
+// Full class names written out so Tailwind finds them; colours live in index.css (--color-emo-*).
 const EMO_STYLE: Record<string, string> = {
-  happy: 'bg-peach text-peach-ink', excited: 'bg-peach text-peach-ink', proud: 'bg-lav text-lav-ink', grateful: 'bg-lav text-lav-ink',
-  calm: 'bg-sage text-sage-ink', nostalgic: 'bg-rose text-rose-ink', sad: 'bg-blue text-blue-ink', anxious: 'bg-blue text-blue-ink',
-  tired: 'bg-sand text-sand-ink', frustrated: 'bg-rose text-rose-ink',
+  happy: 'bg-emo-happy text-emo-happy-ink', excited: 'bg-emo-excited text-emo-excited-ink',
+  proud: 'bg-emo-proud text-emo-proud-ink', grateful: 'bg-emo-grateful text-emo-grateful-ink',
+  calm: 'bg-emo-calm text-emo-calm-ink', nostalgic: 'bg-emo-nostalgic text-emo-nostalgic-ink',
+  sad: 'bg-emo-sad text-emo-sad-ink', anxious: 'bg-emo-anxious text-emo-anxious-ink',
+  tired: 'bg-emo-tired text-emo-tired-ink', frustrated: 'bg-emo-frustrated text-emo-frustrated-ink',
 };
+
+// One emoji per feeling, shown before its name on every badge. Decorative: the name is still read out.
+const EMO_EMOJI: Record<string, string> = {
+  happy: '😊', excited: '🤩', proud: '💪', grateful: '🙏', calm: '😌',
+  nostalgic: '🥹', sad: '😢', anxious: '😟', tired: '😴', frustrated: '😤',
+};
+
+/** Background + text colour of a feeling, also used to tint a memory's thumbnail. */
+export const emotionTone = (e?: string) => (e && EMO_STYLE[e]) || 'bg-sand text-sand-ink';
 
 export function EmotionChip({ emotion, size = 'md' }: { emotion: string; size?: 'sm' | 'md' }) {
   const { t } = useT();
   return (
-    <span className={`inline-flex items-center rounded-full font-semibold ${size === 'sm' ? 'h-7 px-2.5 text-sm' : 'h-9 px-3.5 text-[0.9375rem]'} ${EMO_STYLE[emotion] ?? 'bg-sand text-sand-ink'}`}>
+    <span className={`inline-flex items-center gap-1 rounded-full font-semibold ${size === 'sm' ? 'h-7 px-2.5 text-sm' : 'h-9 px-3.5 text-[0.9375rem]'} ${emotionTone(emotion)}`}>
+      {EMO_EMOJI[emotion] && <span aria-hidden className="leading-none">{EMO_EMOJI[emotion]}</span>}
       {t(`emo.${emotion}` as never)}
     </span>
   );
 }
 
-export function Chip({ children, tone = 'blue', dashed }: { children: ReactNode; tone?: 'blue' | 'sand' | 'lav'; dashed?: boolean }) {
-  const tones = { blue: 'bg-blue text-blue-ink', sand: 'bg-sand text-sand-ink', lav: 'bg-lav text-lav-ink' };
+export function Chip({ children, tone = 'blue', dashed }: { children: ReactNode; tone?: 'blue' | 'sand' | 'lav' | 'sage'; dashed?: boolean }) {
+  const tones = { blue: 'bg-blue text-blue-ink', sand: 'bg-sand text-sand-ink', lav: 'bg-lav text-lav-ink', sage: 'bg-sage text-sage-ink' };
   return (
     <span className={`inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-[0.9375rem] font-semibold ${dashed ? 'border-[1.5px] border-dashed border-line-strong text-muted font-medium' : tones[tone]}`}>
       {children}
@@ -62,7 +75,7 @@ export const Label = ({ children }: { children: ReactNode }) => (
 );
 
 export const Card = ({ children, className = '' }: { children: ReactNode; className?: string }) => (
-  <div className={`rounded-[22px] border border-line bg-surface ${className}`}>{children}</div>
+  <div className={`rounded-[24px] border border-line bg-surface ${className}`}>{children}</div>
 );
 
 /** The big lavender record button used on Home, Recording and Ask. */
@@ -71,8 +84,7 @@ export function RecordButton({ size = 112, label, onClick, active, icon }: { siz
     <span className="relative inline-flex" style={{ width: size, height: size }}>
       {active && <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden />}
       <button onClick={onClick} aria-label={label} title={label}
-        className="press relative inline-flex size-full items-center justify-center rounded-full text-white shadow-[0_0_0_10px_var(--color-lav-soft),0_12px_28px_rgba(75,63,143,0.28)] cursor-pointer"
-        style={{ background: 'radial-gradient(circle at 35% 30%, #7A6FC4, #4B3F8F 70%)' }}>
+        className="press relative inline-flex size-full items-center justify-center rounded-full text-white bg-primary shadow-[0_0_0_14px_var(--color-lav-soft),0_18px_40px_rgba(91,46,229,0.28)] cursor-pointer">
         {icon ?? <Mic size={size * 0.38} strokeWidth={2} aria-hidden />}
       </button>
     </span>

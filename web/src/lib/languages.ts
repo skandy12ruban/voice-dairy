@@ -15,7 +15,7 @@ export const langInfo = (code: string | null | undefined): LangInfo =>
   LANGUAGES.find((l) => l.code === code) ?? LANGUAGES[1];
 
 /** Languages the app interface ships translated into. */
-export const UI_LANGS = ['en', 'ta'];
+export const UI_LANGS = ['en', 'ta', 'hi', 'kn', 'te'];
 
 /** Candidates sent to the speech engine: every supported language, so whatever the person speaks is detected.
  *  Their chosen language is passed separately as the `prefer` hint (see createStreamTranscriber), not as a restriction. */

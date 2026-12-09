@@ -1,10 +1,10 @@
-import { useEffect, useState } from 'react';
-import { ImagePlus, X } from 'lucide-react';
+import { type ChangeEvent, useEffect, useState } from 'react';
+import { Camera, FileText, ImagePlus, Mic, X } from 'lucide-react';
 import { useT } from '../i18n';
 import { getAudio } from '../lib/audioDb';
 import { MAX_PHOTOS, addPhotos, removePhoto } from '../lib/photos';
 import type { Memory } from '../lib/types';
-import { ConfirmSheet, IconButton, Label, Sheet, toast } from './ui';
+import { ConfirmSheet, IconButton, Label, Sheet, emotionTone, toast } from './ui';
 
 /** Object URLs for the photo blobs, revoked when the list changes or the screen closes. Missing blobs are skipped. */
 function usePhotoUrls(ids: string[]) {
@@ -25,6 +25,18 @@ function usePhotoUrls(ids: string[]) {
   return urls;
 }
 
+/** A memory's first photo as a list thumbnail; without one, a square tinted in its main feeling's colour. */
+export function MemoryThumb({ m }: { m: Memory }) {
+  const [photo] = usePhotoUrls(m.photos?.slice(0, 1) ?? []);
+  return (
+    <span aria-hidden className={`flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-[14px] ${emotionTone(m.ai.emotions[0])}`}>
+      {photo ? <img src={photo.url} alt="" className="size-full object-cover" /> : m.audioId ? <Mic size={22} /> : <FileText size={22} />}
+    </span>
+  );
+}
+
+const PICK = 'press min-h-14 cursor-pointer items-center justify-center gap-2 rounded-full px-5 text-[1.0625rem] font-bold focus-within:outline-2 focus-within:outline-primary';
+
 export function Photos({ memory }: { memory: Memory }) {
   const { t } = useT();
   const ids = memory.photos ?? [];
@@ -33,6 +45,18 @@ export function Photos({ memory }: { memory: Memory }) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const shown = urls.find((u) => u.id === viewing);
+
+  async function onPick(e: ChangeEvent<HTMLInputElement>) {
+    const files = [...(e.target.files ?? [])];
+    e.target.value = '';
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      const n = await addPhotos(memory.id, files);
+      toast(n < files.length ? t('photos.someSkipped', { n, max: MAX_PHOTOS }) : t('photos.added', { n }));
+    } catch { toast(t('photos.failed')); }
+    setBusy(false);
+  }
 
   return (
     <section className="flex flex-col gap-2">
@@ -52,20 +76,20 @@ export function Photos({ memory }: { memory: Memory }) {
         </div>
       )}
       {ids.length < MAX_PHOTOS && (
-        <label className={`press inline-flex min-h-14 cursor-pointer items-center justify-center gap-2 rounded-[18px] border-[1.5px] border-line-strong bg-surface px-5 text-[1.0625rem] font-semibold text-ink hover:bg-soft focus-within:outline-2 focus-within:outline-primary ${busy ? 'opacity-60' : ''}`}>
-          <ImagePlus size={20} aria-hidden />{busy ? t('photos.adding') : t('photos.add')}
-          <input type="file" accept="image/*" multiple disabled={busy} className="sr-only" onChange={async (e) => {
-            const files = [...(e.target.files ?? [])];
-            e.target.value = '';
-            if (!files.length) return;
-            setBusy(true);
-            try {
-              const n = await addPhotos(memory.id, files);
-              toast(n < files.length ? t('photos.someSkipped', { n, max: MAX_PHOTOS }) : t('photos.added', { n }));
-            } catch { toast(t('photos.failed')); }
-            setBusy(false);
-          }} />
-        </label>
+        // Touch screens get two choices: the camera straight away, or the gallery. A mouse-and-keyboard computer has
+        // no camera flow worth offering, so it keeps the single file picker (its label still reads "Add photos").
+        <div className="grid gap-2.5 pointer-coarse:grid-cols-2">
+          <label className={`${PICK} hidden border-0 bg-primary text-on-primary hover:bg-primary-hover pointer-coarse:inline-flex ${busy ? 'opacity-60' : ''}`}>
+            <Camera size={20} aria-hidden />{busy ? t('photos.adding') : t('photos.camera')}
+            <input type="file" accept="image/*" capture="environment" disabled={busy} className="sr-only" onChange={onPick} />
+          </label>
+          <label className={`${PICK} inline-flex border-[1.5px] border-line-strong bg-surface text-ink hover:bg-soft ${busy ? 'opacity-60' : ''}`}>
+            <ImagePlus size={20} aria-hidden />
+            <span className="pointer-coarse:hidden">{busy ? t('photos.adding') : t('photos.add')}</span>
+            <span className="hidden pointer-coarse:inline">{t('photos.gallery')}</span>
+            <input type="file" accept="image/*" multiple disabled={busy} className="sr-only" onChange={onPick} />
+          </label>
+        </div>
       )}
 
       <Sheet open={!!shown} onClose={() => setViewing(null)} label={t('photos.title')}>

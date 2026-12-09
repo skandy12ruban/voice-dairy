@@ -215,7 +215,7 @@
   "set.name": "Your name",
   "set.speechLang": "I speak in",
   "set.appLang": "App language",
-  "set.uiLangNote": "The interface is built in for English and தமிழ். Other languages: speech works, interface in English.",
+  "set.uiLangNote": "The interface is built in for English, தமிழ், हिन्दी, ಕನ್ನಡ and తెలుగు. Other languages: speech works, interface in English.",
   "set.textSize": "Text size",
   "set.theme": "Theme",
   "set.light": "Light",
@@ -340,5 +340,15 @@
   "safety.teleManas": "Tele-MANAS, mental health, 24x7",
   "safety.elderline": "Elderline, for senior citizens",
   "safety.emergency": "Emergency",
-  "set.privacy6": "Before any text goes to Gemini, phone, account, card and ID numbers, email addresses and PINs are removed on the server. A memory about wanting to die or self-harm is never sent to Gemini; the app shows free helplines instead."
+  "set.privacy6": "Before any text goes to Gemini, phone, account, card and ID numbers, email addresses and PINs are removed on the server. A memory about wanting to die or self-harm is never sent to Gemini; the app shows free helplines instead.",
+  "set.handsFree": "Stop automatically when I finish speaking",
+  "set.handsFreeNote": "Nothing records until you tap the mic. After that, I stop listening when you go quiet.",
+  "rec.autoStop": "I'll stop when you finish speaking.",
+  "detail.moreActions": "More",
+  "photos.camera": "Take photo",
+  "photos.gallery": "From gallery",
+  "ask.tryAsking": "Try asking",
+  "home.moodsWeek": "Moods this week",
+  "home.noEntry": "No entry",
+  "mem.thisWeek": "This week"
 }

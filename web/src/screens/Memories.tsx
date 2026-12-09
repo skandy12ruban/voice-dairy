@@ -2,14 +2,15 @@ import { Suspense, lazy, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
-import { EmotionChip, Label, fmtDuration } from '../components/ui';
+import { EmotionChip, Label } from '../components/ui';
+import { MemoryThumb } from '../components/Photos';
 import { EMOTIONS, searchText, textOf } from '../lib/memoryAI';
 import { useRoute } from '../lib/router';
 import { useAppState } from '../lib/store';
 import { useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
 import type { Memory } from '../lib/types';
-import { streakDays } from './Home';
+import { MemoryWhen, streakDays } from './Home';
 
 const MemoryMap = lazy(() => import('../components/MemoryMap')); // Leaflet loads only when the map is opened
 
@@ -69,6 +70,8 @@ export function Memories() {
 
   const timeline = (
     <section className="flex min-w-0 flex-col gap-4" aria-label={t('mem.timeline')}>
+      <WeekStrip memories={memories} locale={locale} label={t('mem.thisWeek')}
+        onPick={(d) => { const day = new Date(d); setMonth(new Date(day.getFullYear(), day.getMonth(), 1)); setSelectedDay(d); setTab('calendar'); }} />
       <label className="flex min-h-13 items-center gap-2.5 rounded-2xl border-[1.5px] border-line-strong bg-surface px-4 text-muted focus-within:border-primary">
         <Search size={20} aria-hidden />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('mem.search')} aria-label={t('mem.search')}
@@ -144,6 +147,31 @@ export function Memories() {
   );
 }
 
+/** Monday to Sunday of this week; a dot under days with a memory. Picking a day opens it in the calendar. */
+function WeekStrip({ memories, locale, label, onPick }: { memories: Memory[]; locale: string; label: string; onPick: (day: string) => void }) {
+  const today = new Date();
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - ((today.getDay() + 6) % 7));
+  const days = Array.from({ length: 7 }, (_, i) => new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + i));
+  const marked = new Set(memories.map((m) => new Date(m.memoryDate).toDateString()));
+  return (
+    <div role="group" aria-label={label} className="grid grid-cols-7 gap-1 rounded-[20px] border border-line bg-surface p-1.5">
+      {days.map((d) => {
+        const key = d.toDateString();
+        const isToday = key === today.toDateString();
+        return (
+          <button key={key} onClick={() => onPick(key)} aria-current={isToday ? 'date' : undefined}
+            aria-label={d.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}
+            className={`press flex min-h-16 flex-col items-center justify-center gap-0.5 rounded-2xl cursor-pointer ${isToday ? 'bg-primary text-on-primary' : 'text-ink hover:bg-soft'}`}>
+            <span className={`text-xs font-semibold ${isToday ? '' : 'text-muted'}`}>{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
+            <span className="text-lg leading-none font-bold">{d.getDate()}</span>
+            <span aria-hidden className={`mt-0.5 size-1.5 rounded-full ${marked.has(key) ? (isToday ? 'bg-on-primary' : 'bg-primary') : ''}`} />
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 function highlightText(text: string, needle: string) {
   if (!needle.trim()) return text;
   const i = text.toLowerCase().indexOf(needle.trim().toLowerCase());
@@ -162,16 +190,17 @@ function Row({ m, highlight, needle = '' }: { m: Memory; highlight?: boolean; ne
         <span className="text-[0.8125rem] font-bold uppercase text-muted">{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
         <span className="text-2xl font-bold">{d.getDate()}</span>
       </span>
-      <span className="flex min-w-0 flex-1 flex-col gap-1.5">
+      <MemoryThumb m={m} />
+      <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-start justify-between gap-2">
-          <span className="text-lg font-bold">{m.ai.title}</span>
+          <MemoryWhen m={m} />
           {highlight && <span className="shrink-0 rounded-full bg-lav px-2.5 py-1 text-xs font-bold text-lav-ink">{t('mem.new')}</span>}
         </span>
+        <span className="text-lg font-bold">{m.ai.title}</span>
         <span className="line-clamp-2 text-base text-body">{highlightText(textOf(m), needle)}</span>
         <span className="flex flex-wrap items-center gap-2 text-sm text-muted">
           {m.ai.emotions[0] && <EmotionChip emotion={m.ai.emotions[0]} size="sm" />}
           {m.ai.category && <span>{t(`cat.${m.ai.category}` as Key)}</span>}
-          {m.durationSec ? <span className="flex items-center gap-1">· <Mic size={14} aria-hidden />{fmtDuration(m.durationSec)}</span> : null}
         </span>
       </span>
     </a>

@@ -17,7 +17,7 @@ export default function MemoryMap({ memories }: { memories: Memory[] }) {
       maxZoom: 19, attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
     }).addTo(map);
     const css = getComputedStyle(document.documentElement);
-    const color = css.getPropertyValue('--color-primary').trim() || '#4B3F8F';
+    const color = css.getPropertyValue('--color-primary').trim() || '#5B2EE5';
     for (const m of pinned) {
       // Built with textContent: titles are the user's own words, never HTML.
       const box = document.createElement('a');
