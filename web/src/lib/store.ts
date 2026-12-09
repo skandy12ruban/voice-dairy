@@ -1,4 +1,4 @@
-// App state in localStorage (audio blobs are in IndexedDB, see audioDb.ts).
+// App state in localStorage (audio and photo blobs are in IndexedDB, see audioDb.ts).
 import { useSyncExternalStore } from 'react';
 import { clearAudio, deleteAudio } from './audioDb';
 import type { Draft, Memory, Settings } from './types';
@@ -48,7 +48,7 @@ export const updateSettings = (patch: Partial<Settings>) => set({ settings: { ..
 const byDateDesc = (a: Memory, b: Memory) => +new Date(b.memoryDate) - +new Date(a.memoryDate);
 
 /** Ask the browser not to clear the diary when space runs low (a no-op once granted or where unsupported). */
-const keepData = () => { navigator.storage?.persist?.().catch(() => {}); };
+const keepData = () => { globalThis.navigator?.storage?.persist?.().catch(() => {}); };
 
 export const saveMemory = (m: Memory) => {
   set({ memories: [m, ...state.memories.filter((x) => x.id !== m.id)].sort(byDateDesc) });
@@ -84,6 +84,7 @@ export function parseBackup(data: unknown): Memory[] {
       durationSec: typeof m.durationSec === 'number' ? m.durationSec : undefined,
       location: typeof m.location?.lat === 'number' && typeof m.location.lon === 'number'
         && Math.abs(m.location.lat) <= 90 && Math.abs(m.location.lon) <= 180 ? { lat: m.location.lat, lon: m.location.lon } : undefined,
+      photos: strs(m.photos).filter((p) => p.startsWith('photo-') && p.length < 100).slice(0, 10),
       favourite: m.favourite === true,
       status: m.status === 'archived' || m.status === 'hidden' ? m.status : undefined,
     }];
@@ -104,14 +105,14 @@ export function importMemories(data: unknown): number {
 export const updateMemory = (id: string, patch: Partial<Memory>) =>
   set({ memories: state.memories.map((m) => (m.id === id ? { ...m, ...patch } : m)).sort(byDateDesc) });
 
-function audioIds(m: Memory) {
-  return [m.audioId, ...m.followUps.map((f) => f.audioId)].filter(Boolean) as string[];
+function blobIds(m: Memory) {
+  return [m.audioId, ...m.followUps.map((f) => f.audioId), ...(m.photos ?? [])].filter(Boolean) as string[];
 }
 
 export async function deleteMemory(id: string) {
   const m = state.memories.find((x) => x.id === id);
   set({ memories: state.memories.filter((x) => x.id !== id) });
-  if (m) await Promise.all(audioIds(m).map((a) => deleteAudio(a).catch(() => {})));
+  if (m) await Promise.all(blobIds(m).map((a) => deleteAudio(a).catch(() => {})));
 }
 
 export async function deleteRecording(id: string) {

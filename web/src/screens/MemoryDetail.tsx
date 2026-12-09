@@ -11,6 +11,7 @@ import { speak } from '../lib/tts';
 import type { Memory } from '../lib/types';
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
+import { Photos } from '../components/Photos';
 
 export function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
@@ -144,6 +145,8 @@ export function MemoryDetail({ id }: { id: string }) {
           <details className="text-[0.9375rem] text-muted"><summary className="cursor-pointer">{t('detail.original')}</summary><p className="m-0 mt-1">{m.originalTranscript}</p></details>
         )}
       </section>
+
+      <Photos memory={m} />
 
       {m.followUps.map((f, i) => (
         <section key={i} className="flex flex-col gap-1">

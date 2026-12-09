@@ -1,7 +1,7 @@
 // 4-digit PIN in front of hidden memories. It keeps hidden notes from someone glancing at the phone;
-// the notes themselves stay readable in local storage and in backups (it is a lock, not encryption).
+// the notes themselves stay readable in local storage (it is a lock, not encryption). Backups are encrypted.
 import { useSyncExternalStore } from 'react';
-import { getState, updateSettings } from './store';
+import { deleteMemory, getState, updateSettings } from './store';
 
 let unlocked = false;
 let wrong = 0;
@@ -37,4 +37,15 @@ export async function checkPin(pin: string): Promise<boolean> {
   const ok = (await hash(pin, salt)) === want;
   if (ok) { wrong = 0; setUnlocked(true); } else if (++wrong >= 5) { wrong = 0; waitUntil = Date.now() + 30_000; }
   return ok;
+}
+
+/** Forgotten PIN: there is no account to prove who you are, so the hidden memories go with it.
+ *  They can come back from an encrypted backup. Returns how many were deleted. */
+export async function resetPin() {
+  const hidden = getState().memories.filter((m) => m.status === 'hidden');
+  for (const m of hidden) await deleteMemory(m.id);
+  updateSettings({ pinHash: undefined });
+  wrong = 0; waitUntil = 0;
+  setUnlocked(false);
+  return hidden.length;
 }

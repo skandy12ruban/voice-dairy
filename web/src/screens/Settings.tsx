@@ -1,10 +1,14 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ShieldCheck } from 'lucide-react';
+import { ChevronLeft, KeyRound, ShieldCheck } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Button, Card, ConfirmSheet, IconButton, Label, toast } from '../components/ui';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { navigate } from '../lib/router';
-import { deleteAll, importMemories, startOver, updateSettings, useAppState } from '../lib/store';
+import { deleteAll, startOver, updateSettings, useAppState } from '../lib/store';
+import { decrypt, encrypt, isEncrypted, restore, snapshot } from '../lib/backup';
+import { hasPin, useUnlocked } from '../lib/pin';
+import { PasswordSheet } from '../components/PasswordSheet';
+import { PinSheet } from '../components/PinSheet';
 import { engineStatus } from '../lib/transcribe';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
 import { download, memoryToText } from './MemoryDetail';
@@ -28,6 +32,12 @@ export function Settings() {
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
+  const [password, setPassword] = useState<'make' | { file: Parameters<typeof decrypt>[0] } | null>(null);
+  const [pinStep, setPinStep] = useState<{ then: () => void } | 'change' | 'new' | null>(null);
+  const unlocked = useUnlocked();
+  // Exports hold the hidden memories, so they need the PIN first; otherwise anyone holding the phone could read them out.
+  const guarded = (action: () => void) => () => (memories.some((m) => m.status === 'hidden') && hasPin() && !unlocked ? setPinStep({ then: action }) : action());
+  const pinOpen = pinStep !== null;
 
   useEffect(() => {
     engineStatus().then(setStatus);
@@ -113,8 +123,8 @@ export function Settings() {
       <Card className="flex flex-col gap-2.5 p-4">
         <Label>{t('set.data')}</Label>
         <div className="grid gap-2.5 sm:grid-cols-2">
-          <Button onClick={() => download('voice-diary.json', new Blob([JSON.stringify({ memories, exportedAt: new Date().toISOString() }, null, 2)], { type: 'application/json' }))}>{t('set.exportJson')}</Button>
-          <Button onClick={() => download('voice-diary.txt', new Blob([memories.map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' }))}>{t('set.exportTxt')}</Button>
+          <Button onClick={guarded(() => setPassword('make'))}><KeyRound size={18} aria-hidden />{t('set.exportJson')}</Button>
+          <Button onClick={guarded(() => download('voice-diary.txt', new Blob([memories.map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' })))}>{t('set.exportTxt')}</Button>
         </div>
         <label className="press inline-flex min-h-14 cursor-pointer items-center justify-center rounded-[18px] border-[1.5px] border-line-strong bg-surface px-5 text-[1.0625rem] font-semibold text-ink hover:bg-soft focus-within:outline-2 focus-within:outline-primary">
           {t('set.importJson')}
@@ -123,16 +133,36 @@ export function Settings() {
             e.target.value = '';
             if (!file) return;
             try {
-              toast(t('set.imported', { n: importMemories(JSON.parse(await file.text())) }));
+              const data = JSON.parse(await file.text());
+              if (isEncrypted(data)) setPassword({ file: data });
+              else toast(t('set.imported', { n: await restore(data) })); // older, unencrypted backups
             } catch {
               toast(t('set.importFailed'));
             }
           }} />
         </label>
         <p className="m-0 text-sm text-muted">{t('set.importNote')}</p>
+        {hasPin() && <Button onClick={() => setPinStep('change')}>{t('pin.change')}</Button>}
         <Button variant="danger" onClick={() => setConfirmAll(true)}>{t('set.deleteAll')}</Button>
         <Button variant="danger" onClick={() => setConfirmStartOver(true)}>{t('set.startOver')}</Button>
       </Card>
+
+      <PasswordSheet open={password !== null} choose={password === 'make'} onClose={() => setPassword(null)} onSubmit={async (pw) => {
+        if (password === 'make') {
+          const file = await encrypt(await snapshot(), pw);
+          download(`voice-diary-backup-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(file)], { type: 'application/json' }));
+          toast(t('backup.made'));
+        } else if (password) {
+          const data = await decrypt(password.file, pw); // throws on a wrong password: the sheet says so
+          try { toast(t('set.imported', { n: await restore(data) })); } catch { toast(t('set.importFailed')); }
+        }
+        setPassword(null);
+      }} />
+
+      {/* Change PIN: the current one first, then the new one twice. */}
+      <PinSheet open={pinOpen && pinStep !== 'new'} onClose={() => setPinStep(null)}
+        onUnlock={() => { if (pinStep === 'change') setPinStep('new'); else { const s = pinStep; setPinStep(null); if (s && typeof s === 'object') s.then(); } }} />
+      <PinSheet open={pinStep === 'new'} create onClose={() => setPinStep(null)} onUnlock={() => { setPinStep(null); toast(t('pin.changed')); }} />
 
       <ConfirmSheet open={confirmStartOver} title={t('set.startOverTitle')} body={t('set.startOverBody')} confirmLabel={t('set.startOver')}
         onCancel={() => setConfirmStartOver(false)} onConfirm={startOver} />

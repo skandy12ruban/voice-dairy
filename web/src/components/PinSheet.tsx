@@ -1,18 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { useT } from '../i18n';
-import { checkPin, hasPin, isPin, setPin, waitSeconds } from '../lib/pin';
-import { Button, Sheet } from './ui';
+import { checkPin, hasPin, isPin, resetPin, setPin, waitSeconds } from '../lib/pin';
+import { Button, Sheet, toast } from './ui';
 
-/** Asks for the 4-digit PIN, or has the user choose one (typed twice) when none is set yet. */
-export function PinSheet({ open, onClose, onUnlock }: { open: boolean; onClose: () => void; onUnlock: () => void }) {
+/** Asks for the 4-digit PIN, or has the user choose one (typed twice) when none is set yet or `create` is set. */
+export function PinSheet({ open, onClose, onUnlock, create = false }: { open: boolean; onClose: () => void; onUnlock: () => void; create?: boolean }) {
   const { t } = useT();
-  const creating = !hasPin();
+  const creating = create || !hasPin();
+  const [forgot, setForgot] = useState(false);
   const [pin, setPinText] = useState('');
   const [first, setFirst] = useState<string | null>(null); // create mode: the PIN typed the first time
   const [error, setError] = useState('');
 
-  useEffect(() => { if (open) { setPinText(''); setFirst(null); setError(''); } }, [open]);
+  useEffect(() => { if (open) { setPinText(''); setFirst(null); setError(''); setForgot(false); } }, [open]);
 
   async function submit(value: string) {
     if (!isPin(value)) return;
@@ -30,6 +31,18 @@ export function PinSheet({ open, onClose, onUnlock }: { open: boolean; onClose: 
   }
 
   const title = creating ? (first === null ? t('pin.create') : t('pin.confirm')) : t('pin.enter');
+  if (forgot) {
+    return (
+      <Sheet open={open} onClose={onClose} label={t('pin.resetTitle')}>
+        <h2 className="m-0 text-[1.375rem] font-bold">{t('pin.resetTitle')}</h2>
+        <p className="mt-2 mb-6 text-lg text-body">{t('pin.resetBody')}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button onClick={() => setForgot(false)}>{t('c.cancel')}</Button>
+          <Button variant="danger" onClick={async () => { toast(t('pin.resetDone', { n: await resetPin() })); onClose(); }}>{t('pin.reset')}</Button>
+        </div>
+      </Sheet>
+    );
+  }
   return (
     <Sheet open={open} onClose={onClose} label={title}>
       <form className="flex flex-col items-center gap-4 text-center" onSubmit={(e) => { e.preventDefault(); submit(pin); }}>
@@ -45,6 +58,7 @@ export function PinSheet({ open, onClose, onUnlock }: { open: boolean; onClose: 
           <Button type="button" onClick={onClose}>{t('c.cancel')}</Button>
           <Button variant="primary" disabled={!isPin(pin)}>{t('pin.ok')}</Button>
         </div>
+        {!creating && <button type="button" onClick={() => setForgot(true)} className="min-h-12 cursor-pointer bg-transparent text-base font-semibold text-primary underline">{t('pin.forgot')}</button>}
       </form>
     </Sheet>
   );

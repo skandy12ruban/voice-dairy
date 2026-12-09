@@ -60,7 +60,9 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 | Location | When you start recording, the browser asks once for your location; if you allow it, the memory is pinned there. Denied or slow just means no pin. |
 | Ask Your Past | Ask by voice or text. **Gemini writes a short spoken answer using only your saved memories** (the memory ids it cites are checked against what was sent; invented ones are dropped), and DhVaani reads it aloud. Without a Gemini key, a template answer is built from an on-device search that understands time ranges, feelings, people and words. If nothing matches, it says so. |
 | Details | Audio player with 0.75–2× speed, read aloud, edit (the original transcript is kept), add more later, export text, download audio, open the place on a map, delete the recording or the whole memory. |
-| Archive, hide, delete | **Archive** takes a memory off Home, the timeline, calendar and map; Ask can still use it. **Hide** does the same and also keeps it from Ask and Gemini, behind a **4-digit PIN** chosen the first time you hide something. Both are undone from the memory, and listed under the Archived / Hidden filters. |
+| Archive, hide, delete | **Archive** takes a memory off Home, the timeline, calendar and map; Ask can still use it. **Hide** does the same and also keeps it from Ask and Gemini, behind a **4-digit PIN** chosen the first time you hide something. Both are undone from the memory, and listed under the Archived / Hidden filters. The PIN can be changed in Settings; *Forgot PIN?* resets it by deleting the hidden memories (there is no account to prove who you are), which an encrypted backup can bring back. |
+| Photos | Add up to 10 photos to any memory from its page (camera or gallery). They're shrunk on the phone to at most 1600 px and kept next to the recordings. |
+| Encrypted backup | Settings → *Back up (encrypted)* saves memories and photos in one file, locked with a password you choose (AES-256-GCM, key from PBKDF2-SHA256 with 310,000 rounds, all in the browser). *Restore from backup* asks for the password; older unencrypted backups still restore. With hidden memories, both exports ask for the PIN first. |
 | Voice problems | Silence, noise, no connection, microphone blocked, unsupported browser and unfinished drafts each get a clear message, a retry, and a "type instead" option. Recordings are kept as drafts until you save or discard. |
 | Read-aloud voice | **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; common prompts are pre-generated and cached. It works out of the box, with no token or key. |
 | Accessibility | 18px base text, Normal / Large / Extra-large text sizes, tap targets of 56px or more, high contrast, dark theme, read-aloud prompts, keyboard and screen-reader labels. |
@@ -99,7 +101,7 @@ docker-compose.yml
 └── tts/   FastAPI + DhVaani-0.5 (PyTorch CPU)  (/api/tts/health, /api/tts/speak streamed NDJSON, /api/tts/prewarm)
 ```
 
-- Memories and settings are stored in **localStorage**; audio is stored in **IndexedDB**. Nothing is synced to a cloud.
+- Memories and settings are stored in **localStorage**; audio and photos are stored in **IndexedDB**. Nothing is synced to a cloud.
 - Without a Gemini key, understanding a memory and Ask Your Past run **on the device**, using Tamil / English keyword rules. Summaries always use your own sentences, so the app can't make up facts.
 
 ## Tests
@@ -148,7 +150,7 @@ Under a burst of 36 Gemini calls in a row, some calls passed the 6 s limit and f
 - **CPU speed:** the local model takes a few seconds per recording on a laptop. Set `WHISPER_MODEL=base` for faster but less accurate results.
 - **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript comes from our own server.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
-- **Accounts:** there are none. Everything is stored on the device (the app asks the browser to keep it). Back up with Settings → *Export all (JSON)* and restore on another device with *Restore from backup*; recordings aren't in the backup. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
-- **The PIN is a lock, not encryption:** hidden memories are still plain text in browser storage and in backups. There is no PIN reset yet; 5 wrong tries mean a 30-second wait.
+- **Accounts:** there are none. Everything is stored on the device (the app asks the browser to keep it). Back up with Settings → *Back up (encrypted)* and restore on another device with *Restore from backup*; photos are in the backup, recordings aren't. A forgotten backup password can't be recovered. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
+- **The PIN is a lock, not encryption:** hidden memories are still plain text in browser storage on the phone (backups are encrypted). 5 wrong tries mean a 30-second wait; a forgotten PIN can only be reset by deleting the hidden memories.
 - **Map images** come from OpenStreetMap servers, which see roughly which area you are looking at. Memories at the same spot overlap on the map.
 - **Hindi and other languages** are transcribed in their own script by the local model and can contain spelling mistakes. The English-letters fix needs a Gemini key and can miss a word now and then.

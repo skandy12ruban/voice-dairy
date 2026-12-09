@@ -1,4 +1,4 @@
-// Audio blobs live in IndexedDB; memory metadata lives in localStorage (see store.ts).
+// Audio and photo blobs live in IndexedDB; memory metadata lives in localStorage (see store.ts).
 const DB = 'voice-diary-audio';
 const STORE = 'blobs';
 

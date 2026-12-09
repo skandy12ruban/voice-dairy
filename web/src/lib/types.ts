@@ -26,6 +26,7 @@ export type Memory = {
   audioId?: string;
   durationSec?: number;
   location?: { lat: number; lon: number }; // where it was recorded, if the user allowed location
+  photos?: string[]; // blob ids in audioDb (see lib/photos.ts)
   favourite: boolean;
   // archived: off the timeline, still used by Ask. hidden: private, also kept from Ask and the AI.
   status?: 'archived' | 'hidden';

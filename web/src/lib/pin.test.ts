@@ -20,3 +20,18 @@ describe('pin', () => {
     expect(waitSeconds(Date.now() + 31_000)).toBe(0);
   });
 });
+
+describe('resetPin', () => {
+  it('deletes only hidden memories and clears the PIN', async () => {
+    const { resetPin } = await import('./pin');
+    const { saveMemory } = await import('./store');
+    const base = { createdAt: '2026-12-01T10:00:00Z', memoryDate: '2026-12-01T10:00:00Z', language: 'en', transcriptStatus: 'confirmed' as const,
+      engine: 'typed' as const, followUps: [], favourite: false, ai: { mode: 'local' as const, title: 't', summary: 's', emotions: [], category: null, people: [], place: null } };
+    saveMemory({ ...base, id: 'open', originalTranscript: 'open' });
+    saveMemory({ ...base, id: 'secret', originalTranscript: 'secret', status: 'hidden' });
+    await setPin('4821');
+    expect(await resetPin()).toBe(1);
+    expect(hasPin()).toBe(false);
+    expect(getState().memories.map((m) => m.id)).toEqual(['open']);
+  });
+});
