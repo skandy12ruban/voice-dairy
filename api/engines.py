@@ -109,8 +109,10 @@ def warm_up():
 
 
 # Whisper hears Tanglish as English and, unprompted, garbles it ("Romba Nalla Day", "Sarkoora").
-# A short example in the expected style steers it to keep romanised Tamil words as spoken.
-TANGLISH_PROMPT = "Today office la romba nalla day. Amma veetla saapitom, romba happy-a irundhuchu. Nethu friends kooda movie ponom."
+# A word list, not example sentences: Whisper treats prompt sentences as already said, so speech matching one was
+# dropped or replaced by it ("sambar romba nalla" came out as the prompt's "romba happy-a"). eval/run_eval.py: Tamil +
+# Tanglish character error 23% -> 15% against the old sentences; no prompt at all was 32%.
+TANGLISH_PROMPT = "Tanglish, Tamil words in English letters: romba, nalla, inniki, nethu, saapten, ponen, irundhuchu, kooda, veetla, aachu."
 # Kept short: Whisper copies prompt words into unrelated speech (an "office" here once replaced கோவில்).
 TAMIL_PROMPT = "இன்னைக்கு ரொம்ப நல்ல day. என் presentation-ஐ appreciate பண்ணாங்க."
 TANGLISH_WORDS = {

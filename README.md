@@ -109,6 +109,28 @@ cd web && npm install && npm test                          # understanding, date
 docker compose run --rm --no-deps api python -m pytest -q  # API: silence, Wispr fallback, input validation, Gemini prompts
 ```
 
+## Evaluation
+
+`eval/run_eval.py` measures the running app over HTTP: transcription error rates and language detection, whether Gemini replies in the speaker's language and script, whether Ask cites a memory only when one answers the question, and latency per step. Standard library only.
+
+```bash
+python3 eval/run_eval.py --synth   # macOS: makes 12 clips with Indian system voices, then runs
+python3 eval/run_eval.py           # reuses the clips; add real recordings with "file" in eval/cases.json
+```
+
+Run on 9 Dec 2026, local speech + Gemini, 14 **synthetic** clips (clean TTS audio, so speech accuracy is optimistic; record real voices before quoting these):
+
+| Measure | Result |
+|---|---|
+| Word error rate | English 0% · Hindi 37% · Tamil and Tanglish 53% |
+| Character error rate (fairer for Tamil, where one long word carries a lot) | Hindi 18% · Tamil and Tanglish 15% (was 23% before the Whisper hint fix) |
+| Language detected right | 13 / 14 |
+| Gemini replies in the speaker's language and script | 14 / 14 |
+| Ask cites a memory only when one answers it (incl. 2 questions with no answer) | 9 / 10 over two runs; the miss was a 6 s Gemini timeout, where the app falls back to on-device search |
+| Median latency | transcribe 1.4 s · understand 0.7 s · answer 0.9 s |
+
+Under a burst of 36 Gemini calls in a row, some calls passed the 6 s limit and fell back to on-device rules; one at a time, none failed.
+
 ## Demo script (about 3 minutes)
 
 **Before the demo:** run `node web/scripts/demo-backup.mjs docs/demo-backup.json` (dates are counted back from today), start the app, finish Welcome once, then Settings → *Restore from backup* → `docs/demo-backup.json`. You get 10 memories in Tamil, Tanglish, Hindi and English, 8 of them pinned around Chennai and Bengaluru. Check `http://localhost:3000/api/tts/health` says `ready`.
