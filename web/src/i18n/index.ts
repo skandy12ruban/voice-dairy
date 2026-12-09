@@ -3,9 +3,12 @@ import { langInfo } from '../lib/languages';
 import { useAppState } from '../lib/store';
 import en from './en.json';
 import ta from './ta.json';
+import hi from './hi.json';
+import kn from './kn.json';
+import te from './te.json';
 
 export type Key = keyof typeof en;
-const DICTS: Record<string, Record<string, string>> = { en, ta };
+const DICTS: Record<string, Record<string, string>> = { en, ta, hi, kn, te };
 
 export function translate(lang: string, key: Key, vars?: Record<string, string | number>): string {
   let s = DICTS[lang]?.[key] ?? en[key] ?? key;

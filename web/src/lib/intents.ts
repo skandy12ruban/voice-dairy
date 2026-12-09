@@ -7,9 +7,9 @@ const WORDS: Record<Intent, string[]> = {
   no: ['no', 'nope', 'nah', 'wrong', 'illa', 'illai', 'illay', 'venam', 'vendam', 'nahi', 'இல்லை', 'இல்ல', 'வேண்டாம்', 'தவறு',
     'na', 'naa', 'nahin', 'नहीं', 'ledu', 'vaddu', 'లేదు', 'వద్దు', 'beda', 'ಇಲ್ಲ', 'ಬೇಡ', 'alla', 'venda', 'ഇല്ല', 'അല്ല', 'വേണ്ട', 'না', 'nako', 'नाही', 'नको'],
   again: ['again', 'repeat', 'redo', 'record', 'marubadiyum', 'marupadiyum', 'thirumba', 'மறுபடி', 'திரும்ப', 'மீண்டும்'],
-  edit: ['edit', 'change', 'fix', 'maathu', 'thiruthu', 'திருத்து', 'மாற்று'],
-  skip: ['skip', 'next', 'pass', 'nothing', 'later', 'thavir', 'அடுத்த', 'தவிர்'],
-  english: ['english', 'inglish', 'ஆங்கிலம்', 'இங்கிலீஷ்'],
+  edit: ['edit', 'change', 'fix', 'maathu', 'thiruthu', 'திருத்து', 'மாற்று', 'बदलो', 'बदलें', 'ಬದಲಿಸು', 'ಬದಲಿಸಿ', 'మార్చు', 'మార్చండి'],
+  skip: ['skip', 'next', 'pass', 'nothing', 'later', 'thavir', 'அடுத்த', 'தவிர்', 'छोड़ो', 'छोड़ें', 'ಬಿಡು', 'ಬಿಟ್ಟುಬಿಡಿ', 'వదిలేయి', 'వదిలేయండి'],
+  english: ['english', 'inglish', 'ஆங்கிலம்', 'இங்கிலீஷ்', 'इंग्लिश', 'अंग्रेज़ी', 'अंग्रेजी', 'ಇಂಗ್ಲಿಷ್', 'ఇంగ్లీష్'],
   native: ['tamil', 'thamizh', 'tamizh', 'தமிழ்', 'hindi', 'telugu', 'kannada', 'malayalam', 'bengali', 'marathi'],
 };
 

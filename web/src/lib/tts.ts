@@ -1,5 +1,6 @@
 // Read-aloud with DhVaani-0.5 only (no system voice). The server streams one WAV per sentence
 // as NDJSON; each plays as soon as it arrives, queued gap-free on one AudioContext.
+import { fromB64 } from './backup';
 import { getState } from './store';
 
 let ctx: AudioContext | null = null;
@@ -57,7 +58,8 @@ export async function speak(text: string): Promise<void> {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
         if (!line.trim()) continue;
-        const bytes = await (await fetch(`data:audio/wav;base64,${JSON.parse(line).audio}`)).arrayBuffer();
+        // atob, not fetch(data:): the CSP's connect-src 'self' blocks data: URLs, so nothing played in the Docker build.
+        const bytes = fromB64(JSON.parse(line).audio).buffer;
         const decoded = await c.decodeAudioData(bytes);
         if (mine !== session) return;
         const src = c.createBufferSource();

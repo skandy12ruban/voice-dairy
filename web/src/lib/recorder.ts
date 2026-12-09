@@ -7,6 +7,9 @@ export type RecResult = { blob: Blob; durationSec: number; peak: number; avgRms:
 /** Hands-free: call onAuto once when the speaker goes quiet after talking, never talks, or hits maxMs. */
 export type AutoStop = { silenceMs?: number; noSpeechMs?: number; maxMs?: number; onAuto: (heardSpeech: boolean) => void };
 
+export type Segments = { ms: number; onSegment: (blob: Blob) => void };
+
+const OPUS: MediaRecorderOptions = { audioBitsPerSecond: 24_000 };
 const BARS = 32;
 const quiet = () => Array<number>(BARS).fill(0);
 
@@ -38,6 +41,7 @@ export function useRecorder() {
     peak: 0, rmsSum: 0, rmsN: 0, lastBar: 0,
     auto: null as AutoStop | null, heard: false, lastVoice: 0, floor: 0, floorN: 0, fired: false,
     gen: 0, // bumped by cleanup, so a start still waiting for mic permission knows it was cancelled
+    seg: null as MediaRecorder | null, segStart: 0, segPaused0: 0, segSum: 0, segN: 0,
   });
 
   const cleanup = useCallback(() => {
@@ -45,13 +49,14 @@ export function useRecorder() {
     cancelAnimationFrame(x.raf);
     x.stream?.getTracks().forEach((t) => t.stop());
     x.ctx?.close().catch(() => {});
-    x.stream = null; x.ctx = null; x.rec = null;
+    x.stream = null; x.ctx = null; x.rec = null; x.seg = null;
     x.gen++;
   }, []);
 
   useEffect(() => cleanup, [cleanup]);
 
-  const start = useCallback(async (auto?: AutoStop) => {
+  /** `segments`: also hand over a self-contained clip about every `ms` (cut at a pause), so it can be transcribed while the person is still talking. */
+  const start = useCallback(async (auto?: AutoStop, segments?: Segments) => {
     if (!canRecord()) { setError('unsupported'); return false; }
     stopSpeaking(); // every recording (memory, follow-up, question) starts with the app silent
     markActivity();
@@ -77,10 +82,21 @@ export function useRecorder() {
     x.ctx = ctx;
     const buf = new Float32Array(analyser.fftSize);
 
-    const rec = new MediaRecorder(stream);
+    // 24 kbps mono Opus: ASR is as good as WAV for speech, and a 5 s clip is ~15 KB to upload instead of ~225 KB.
+    const rec = new MediaRecorder(stream, OPUS);
     rec.ondataavailable = (e) => e.data.size && x.chunks.push(e.data);
     rec.start(250);
     x.rec = rec;
+    // A second recorder on the same stream, restarted per segment: each blob is a complete file (a slice of the main one is not decodable).
+    const startSeg = () => {
+      const chunks: Blob[] = [];
+      const sr = new MediaRecorder(stream, OPUS);
+      sr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+      sr.onstop = () => { if (chunks.length) segments?.onSegment(new Blob(chunks, { type: sr.mimeType || 'audio/webm' })); };
+      sr.start();
+      Object.assign(x, { seg: sr, segStart: performance.now(), segPaused0: x.pausedMs, segSum: 0, segN: 0 });
+    };
+    if (segments) startSeg();
     setState('recording');
 
     const tick = (now: number) => {
@@ -102,6 +118,13 @@ export function useRecorder() {
             if (quietAfterSpeech || neverSpoke || (a.maxMs && elapsedMs > a.maxMs)) { x.fired = true; a.onAuto(x.heard); }
           }
         }
+        if (segments && x.seg) {
+          x.segSum += rms; x.segN++;
+          const age = now - x.segStart - (x.pausedMs - x.segPaused0);
+          // Cut at the first pause after `ms` (a dip well under the segment's average), never later than 1.3x, so words aren't split.
+          // shortcut: requestAnimationFrame stops in a hidden tab, so cutting waits until the tab is visible again.
+          if ((age >= segments.ms && rms < 0.3 * (x.segSum / x.segN)) || age >= segments.ms * 1.3) { const old = x.seg; startSeg(); old.stop(); }
+        }
         if (now - x.lastBar > 90) {
           x.lastBar = now;
           meter.set([...meter.get().slice(1), Math.min(1, rms * 6)]);
@@ -116,12 +139,12 @@ export function useRecorder() {
 
   const pause = useCallback(() => {
     const x = r.current;
-    if (x.rec?.state === 'recording') { x.rec.pause(); x.pauseStart = performance.now(); setState('paused'); }
+    if (x.rec?.state === 'recording') { x.rec.pause(); x.seg?.pause(); x.pauseStart = performance.now(); setState('paused'); }
   }, []);
 
   const resume = useCallback(() => {
     const x = r.current;
-    if (x.rec?.state === 'paused') { x.pausedMs += performance.now() - x.pauseStart; x.rec.resume(); setState('recording'); }
+    if (x.rec?.state === 'paused') { x.pausedMs += performance.now() - x.pauseStart; x.rec.resume(); x.seg?.resume(); setState('recording'); }
   }, []);
 
   const stop = useCallback((): Promise<RecResult | null> => {
@@ -130,8 +153,17 @@ export function useRecorder() {
     if (!rec) { cleanup(); setState('idle'); return Promise.resolve(null); }
     if (rec.state === 'paused') x.pausedMs += performance.now() - x.pauseStart;
     const durationSec = (performance.now() - x.startedAt - x.pausedMs) / 1000;
+    const sr = x.seg;
+    // The last, partial segment is delivered (via onSegment) before stop() resolves, so callers can await just that one.
+    const lastSeg = new Promise<void>((done) => {
+      if (!sr || sr.state === 'inactive') return done();
+      const handed = sr.onstop;
+      sr.onstop = (e) => { handed?.call(sr, e); done(); };
+      sr.stop();
+    });
     return new Promise((resolve) => {
-      rec.onstop = () => {
+      rec.onstop = async () => {
+        await lastSeg;
         const blob = new Blob(x.chunks, { type: rec.mimeType || 'audio/webm' });
         const result = { blob, durationSec, peak: x.peak, avgRms: x.rmsN ? x.rmsSum / x.rmsN : 0 };
         cleanup(); setState('idle'); meter.set(quiet());
@@ -144,6 +176,7 @@ export function useRecorder() {
   const cancel = useCallback(() => {
     const x = r.current;
     if (x.rec && x.rec.state !== 'inactive') { x.rec.onstop = null; x.rec.stop(); }
+    if (x.seg && x.seg.state !== 'inactive') { x.seg.onstop = null; x.seg.stop(); }
     cleanup(); setState('idle'); setElapsed(0); meter.set(quiet());
   }, [cleanup, meter]);
 

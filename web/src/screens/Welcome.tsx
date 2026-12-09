@@ -68,7 +68,7 @@ export function Welcome() {
   /** After a tap: hear "yes" / "English" and set the app language. Recording still waits for Start Recording. */
   async function answerContinue() {
     if (!heard) return;
-    const reply = await voice.listen([heard, 'en'], { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 }).catch(() => null);
+    const reply = await voice.listen([heard, 'en'], heard, { silenceMs: 1200, noSpeechMs: 6000, maxMs: 8000 }).catch(() => null);
     if (reply === undefined) return;
     const intent = intentOf(reply?.text, ['english', 'no', 'yes', 'native']);
     if (!intent) return;
@@ -126,7 +126,7 @@ export function Welcome() {
         <div className="flex items-center gap-4">
           <button onClick={onMic} disabled={phase === 'detecting'} aria-label={phase === 'listening' ? t('rec.stop') : t('welcome.tapSay')}
             className="flex size-[72px] shrink-0 items-center justify-center rounded-full text-white shadow-[0_0_0_8px_var(--color-lav-soft)] cursor-pointer disabled:opacity-60"
-            style={{ background: phase === 'listening' ? '#1F1F1F' : 'radial-gradient(circle at 35% 30%, #7A6FC4, #4B3F8F 70%)' }}>
+            style={{ background: phase === 'listening' ? 'var(--color-ink)' : 'var(--color-primary)' }}>
             {phase === 'detecting' ? <Loader2 className="animate-spin" size={30} /> : phase === 'listening' ? <Square size={26} fill="currentColor" /> : <Mic size={32} />}
           </button>
           <span className="text-lg leading-snug font-semibold" aria-live="polite">

@@ -8,6 +8,7 @@ import re
 from datetime import datetime
 import threading
 import time
+import unicodedata
 import wave
 from functools import lru_cache
 
@@ -20,7 +21,8 @@ log = logging.getLogger("engines")
 
 WISPR_URL = "https://platform-api.wisprflow.ai/api/v1/dash/api"
 DEFAULT_LANGS = ["ta", "en", "hi", "te", "kn", "ml", "bn", "mr"]
-SILENCE_PEAK = 0.02  # peak amplitude (0..1) below which we treat the clip as silence
+SILENCE_PEAK = 0.005  # peak amplitude (0..1) below which we treat the clip as silence; Whisper still reads speech at 0.005, VAD drops noise
+MAX_AUDIO_S = 240  # the app sends ~10 s clips; a resumed draft goes whole, and Whisper runs ~0.6x real time (240 s -> ~145 s), under nginx's 300 s timeout
 
 
 class AudioError(ValueError):
@@ -35,14 +37,56 @@ def engine_name() -> str:
     return "wispr" if wispr_key() else "local"
 
 
+def decode_audio(data: bytes) -> np.ndarray:
+    """WAV, or what browsers record (WebM/Ogg Opus, MP4 AAC) -> 16 kHz mono float32 samples in [-1, 1].
+
+    The app sends 24 kbps Opus (~14x smaller than WAV); WAV still works for scripts and tests.
+    """
+    if data[:4] == b"RIFF":
+        return decode_wav(data)
+    import av  # installed with faster-whisper
+
+    out, n = [], 0
+    try:
+        with av.open(io.BytesIO(data)) as c:
+            rs = av.AudioResampler(format="s16", layout="mono", rate=16000)
+            for frame in c.decode(audio=0):
+                for f in rs.resample(frame):
+                    a = f.to_ndarray().reshape(-1)
+                    n += a.size
+                    # Checked while decoding: a tiny low-bitrate file can hold hours of audio (decode bomb).
+                    if n > MAX_AUDIO_S * 16000:
+                        raise AudioError(f"audio longer than {MAX_AUDIO_S} s")
+                    out.append(a)
+    except AudioError:
+        raise
+    except Exception as e:  # av.error.*, IndexError (no audio stream): not audio we can read
+        raise AudioError(f"invalid audio: {type(e).__name__}") from e
+    if not out:
+        return np.zeros(0, np.float32)
+    a = np.concatenate(out).astype(np.float32)
+    a *= 1 / 32768.0  # in place: one float32 copy, not two
+    return a
+
+
+def to_wav(samples: np.ndarray) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1); w.setsampwidth(2); w.setframerate(16000)
+        w.writeframes((np.clip(samples, -1, 1) * 32767).astype(np.int16).tobytes())
+    return buf.getvalue()
+
+
 def decode_wav(data: bytes) -> np.ndarray:
     """16-bit PCM mono 16 kHz WAV -> float32 samples in [-1, 1]."""
     try:
         with wave.open(io.BytesIO(data)) as w:
             if w.getsampwidth() != 2 or w.getnchannels() != 1 or w.getframerate() != 16000:
                 raise AudioError("audio must be 16 kHz mono 16-bit WAV")
+            if w.getnframes() > MAX_AUDIO_S * 16000:
+                raise AudioError(f"audio longer than {MAX_AUDIO_S} s")
             frames = w.readframes(w.getnframes())
-    except wave.Error as e:
+    except (wave.Error, EOFError) as e:  # EOFError: truncated or non-WAV bytes
         raise AudioError(f"invalid WAV: {e}") from e
     return np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
 
@@ -51,33 +95,35 @@ def silent_result(engine: str) -> dict:
     return {"text": "", "detectedLanguage": None, "engine": engine, "words": [], "silent": True}
 
 
-def transcribe(wav: bytes, langs: list[str] | None) -> dict:
-    samples = decode_wav(wav)
-    result = english_in_latin(_transcribe(wav, samples, langs))
+def transcribe(audio: bytes, langs: list[str] | None, prefer: str | None = None, context: str | None = None) -> dict:
+    t0 = time.monotonic()
+    samples = decode_audio(audio)
+    # English-word script fix is not done here: per clip it cost a Gemini call every 5 s. The app calls /api/fix-script once per memory.
+    result = _transcribe(samples, langs, prefer, context)
     # Metadata only — never log what the user said.
     peak = float(np.max(np.abs(samples))) if samples.size else 0.0
     rms = float(np.sqrt(np.mean(samples**2))) if samples.size else 0.0
     log.warning(
-        "transcribe dur=%.1fs peak=%.3f rms=%.4f langs=%s -> engine=%s lang=%s prob=%s words=%d chars=%d silent=%s no_speech=%s logprob=%s",
-        samples.size / 16000, peak, rms, langs, result.get("engine"), result.get("detectedLanguage"), result.get("languageProb"),
+        "transcribe took=%.1fs dur=%.1fs peak=%.3f rms=%.4f langs=%s -> engine=%s lang=%s prob=%s words=%d chars=%d silent=%s no_speech=%s logprob=%s",
+        time.monotonic() - t0, samples.size / 16000, peak, rms, langs, result.get("engine"), result.get("detectedLanguage"), result.get("languageProb"),
         len(result.get("words", [])), len(result.get("text", "")), result.get("silent"), result.get("noSpeechProb"), result.get("avgLogprob"),
     )
     return result
 
 
-def _transcribe(wav: bytes, samples: np.ndarray, langs: list[str] | None) -> dict:
+def _transcribe(samples: np.ndarray, langs: list[str] | None, prefer: str | None = None, context: str | None = None) -> dict:
     if samples.size == 0 or float(np.max(np.abs(samples))) < SILENCE_PEAK:
         return silent_result(engine_name())
     candidates = langs or DEFAULT_LANGS
     if wispr_key():
         try:
-            return transcribe_wispr(wav, candidates)
+            return transcribe_wispr(to_wav(samples), candidates)
         except Exception as e:  # network, auth, quota: never lose the recording, fall back
             log.warning("Wispr Flow failed, using local engine: %s", e)
-            result = transcribe_local(samples, candidates)
+            result = transcribe_local(samples, candidates, prefer, context)
             result["fallbackReason"] = "wispr_unavailable"
             return result
-    return transcribe_local(samples, candidates)
+    return transcribe_local(samples, candidates, prefer, context)
 
 
 def transcribe_wispr(wav: bytes, candidates: list[str]) -> dict:
@@ -87,11 +133,20 @@ def transcribe_wispr(wav: bytes, candidates: list[str]) -> dict:
     data = r.json()
     text = (data.get("text") or "").strip()
     # Wispr returns no confidence scores, so no words are flagged as unsure.
-    return {"text": text, "detectedLanguage": data.get("detected_language"), "engine": "wispr", "words": [], "silent": not text}
+    return {"text": text, "detectedLanguage": (data.get("detected_language") or "")[:2].lower() or None,  # "ta-IN" -> "ta"
+             "engine": "wispr", "words": [], "silent": not text}
+
+
+_model_lock = threading.Lock()
+
+
+def local_model():
+    with _model_lock:  # lru_cache alone lets simultaneous first calls each load a model
+        return _load_model()
 
 
 @lru_cache(maxsize=1)
-def local_model():
+def _load_model():
     from faster_whisper import WhisperModel
 
     # Half the cores: DhVaani (tts container) uses the other half, so neither starves the other.
@@ -99,13 +154,19 @@ def local_model():
     return WhisperModel(os.getenv("WHISPER_MODEL") or "small", device="cpu", compute_type="int8", download_root="/models", cpu_threads=threads)
 
 
+whisper_state = "loading"  # "loading" -> "ready" | "error"; shown by /api/health
+
+
 def warm_up():
     """Load Whisper and run it once at startup, so the first real recording isn't slow."""
+    global whisper_state
     try:
         model = local_model()
         model.detect_language(np.zeros(16000, dtype=np.float32))
+        whisper_state = "ready"
         log.warning("whisper warm")
     except Exception:
+        whisper_state = "error"
         log.exception("whisper warm-up failed")
 
 
@@ -114,8 +175,6 @@ def warm_up():
 # dropped or replaced by it ("sambar romba nalla" came out as the prompt's "romba happy-a"). eval/run_eval.py: Tamil +
 # Tanglish character error 23% -> 15% against the old sentences; no prompt at all was 32%.
 TANGLISH_PROMPT = "Tanglish, Tamil words in English letters: romba, nalla, inniki, nethu, saapten, ponen, irundhuchu, kooda, veetla, aachu."
-# Kept short: Whisper copies prompt words into unrelated speech (an "office" here once replaced கோவில்).
-TAMIL_PROMPT = "இன்னைக்கு ரொம்ப நல்ல day. என் presentation-ஐ appreciate பண்ணாங்க."
 TANGLISH_WORDS = {
     "la", "romba", "nalla", "enna", "inniki", "innaiku", "nethu", "naan", "nee", "avan", "aval", "amma", "appa", "veetla", "veetu",
     "irundhuchu", "irukku", "iruku", "irundhom", "pannom", "pannen", "pannitom", "ponom", "vandhom", "saapitom", "sonnaru", "sonnanga",
@@ -129,22 +188,65 @@ def is_tanglish(text: str) -> bool:
     return hits >= 2
 
 
-def transcribe_local(samples: np.ndarray, candidates: list[str]) -> dict:
+# The last clip of a recording is often under a second: its language guess is noise (0.84 s of Tamil: "en" at 0.73, which
+# Whisper then "heard" as "Thank you for watching."), so a clip this short keeps the recording's language.
+SHORT_CLIP_S = 2.0
+PREFER_BELOW = 0.5  # a clip's own language guess is trusted only above this; short clips (~5 s) are often mis-detected
+
+
+def pick_language(allowed: list[tuple[str, float]], fallback: tuple[str, float], prefer: str | None) -> tuple[str, float]:
+    lang, prob = max(allowed, key=lambda x: x[1]) if allowed else fallback
+    # The speaker's language so far wins over an unsure guess; a confident different language (they switched) still wins.
+    if prefer and lang != prefer and prob < PREFER_BELOW and any(l == prefer for l, _ in allowed):
+        return prefer, dict(allowed)[prefer]
+    return lang, prob
+
+
+# Whisper small writes these languages in Devanagari: Telugu speech, with language="te", came back as "रोजु नेनु"
+# (CER 1.05; 0.30 after this mapping). The Indic Unicode blocks share the ISCII layout, so the same offset in the
+# target block is the same letter. shortcut: letters a script lacks stay in Devanagari; upgrade to a real
+# transliterator (aksharamukha) or an Indic ASR model (IndicConformer) if those show up.
+NATIVE_BLOCK = {"te": 0x0C00, "kn": 0x0C80, "ml": 0x0D00, "bn": 0x0980, "as": 0x0980, "gu": 0x0A80, "pa": 0x0A00, "or": 0x0B00}
+
+
+def native_script(text: str, lang: str) -> str:
+    base = NATIVE_BLOCK.get(lang)
+    if not base:
+        return text
+
+    def move(c: str) -> str:
+        if not "\u0900" <= c <= "\u097f" or c in "\u0964\u0965":  # dandas are shared by these scripts
+            return c
+        t = chr(ord(c) - 0x900 + base)
+        return t if unicodedata.category(t) != "Cn" else c  # no such letter in the target script
+
+    return "".join(map(move, text))
+
+
+def transcribe_local(samples: np.ndarray, candidates: list[str], prefer: str | None = None, context: str | None = None) -> dict:
     model = local_model()
-    _, _, all_probs = model.detect_language(samples)
-    allowed = [(lang, p) for lang, p in all_probs if lang in candidates]
-    lang, prob = max(allowed, key=lambda x: x[1]) if allowed else all_probs[0]
-    prompt = None
-    if "ta" in candidates:
-        prompt = {"en": TANGLISH_PROMPT, "ta": TAMIL_PROMPT}.get(lang)
+    if prefer in candidates and samples.size < SHORT_CLIP_S * 16000:
+        lang, prob = prefer, None  # too short to trust a guess: skip the detection pass (a full encoder run) entirely
+    else:
+        _, _, all_probs = model.detect_language(samples)
+        allowed = [(lang, p) for lang, p in all_probs if lang in candidates]
+        lang, prob = pick_language(allowed, all_probs[0], prefer)
+    # The previous clip's own words beat any fixed hint: spelling and names carry across the 5 s cut. The fixed Tamil hint
+    # is gone: on 5 s clips Whisper copied it into short or quiet audio and looped on its words (a 21 s Tamil memory: 92-98%
+    # character error with it, 27% without; eval clips 35% either way). English words in Tamil script are now fixed once
+    # per memory by /api/fix-script.
+    prompt = context[-120:] if context else (TANGLISH_PROMPT if lang == "en" and "ta" in candidates else None)
     # vad_filter drops non-speech audio, so Whisper can't "hear" words in silence or room noise.
+    # temperature: one fallback, not the default 6. A looping clip was re-decoded 6 times (50 s for 21 s of Tamil);
+    # 0 alone leaves loops unrescued (474% error on one eval clip); [0, 0.4] fixes them at worst 2x.
+    # (no_repeat_ngram_size was tried: it works on tokens, and Tamil suffixes repeat legitimately: 10% -> 28% error.)
     segments, _ = model.transcribe(
         samples, language=lang, initial_prompt=prompt, word_timestamps=True, beam_size=5,
-        condition_on_previous_text=False, vad_filter=True,
+        condition_on_previous_text=False, vad_filter=True, temperature=[0.0, 0.4],
     )
     segments = list(segments)
-    words = [{"w": w.word.strip(), "p": round(w.probability, 3)} for s in segments for w in (s.words or []) if w.word.strip()]
-    text = " ".join(s.text.strip() for s in segments).strip()
+    words = [{"w": native_script(w.word.strip(), lang), "p": round(w.probability, 3)} for s in segments for w in (s.words or []) if w.word.strip()]
+    text = native_script(" ".join(s.text.strip() for s in segments).strip(), lang)
     n = max(len(segments), 1)
     detected = lang
     if lang == "en" and "ta" in candidates and is_tanglish(text):
@@ -153,7 +255,7 @@ def transcribe_local(samples: np.ndarray, candidates: list[str]) -> dict:
         "text": text,
         "detectedLanguage": detected,
         "mixed": detected != lang,
-        "languageProb": round(float(prob), 3),
+        "languageProb": None if prob is None else round(float(prob), 3),
         "engine": "local",
         "words": words,
         "noSpeechProb": round(sum(s.no_speech_prob for s in segments) / n, 3) if segments else 1.0,
@@ -306,12 +408,17 @@ ANSWER_SCHEMA = {
 GEMINI_BUDGET_S = 6.0  # total wait across all models; then the app uses its on-device fallback
 
 
-def gemini_json(system: str, user: str, schema: dict, budget: float | None = None) -> dict:
+GEMINI_ATTEMPT_S = 2.5  # healthy replies take ~1.1 s; a model still silent after this is stalled, so try the next one
+
+
+def gemini_json(system: str, user: str, schema: dict, budget: float | None = None, max_tokens: int = 400,
+                attempt_cap: float = GEMINI_ATTEMPT_S) -> dict:
     """Call Gemini with a JSON schema, trying the next model when one is overloaded or slow, within the time budget.
 
     The fixed instructions go in systemInstruction (kept apart from user data, and an identical prefix Gemini can cache).
     """
-    config = {"responseMimeType": "application/json", "responseSchema": schema, "temperature": 0.2}
+    # maxOutputTokens: replies are ~110 tokens; the cap bounds cost if a model runs on.
+    config = {"responseMimeType": "application/json", "responseSchema": schema, "temperature": 0.2, "maxOutputTokens": max_tokens}
     first = os.getenv("GEMINI_MODEL", "").strip() or GEMINI_FALLBACKS[0]
     last_error: Exception | None = None
     deadline = time.monotonic() + (budget or GEMINI_BUDGET_S)
@@ -319,8 +426,8 @@ def gemini_json(system: str, user: str, schema: dict, budget: float | None = Non
         remaining = deadline - time.monotonic()
         if remaining < 1:
             break
-        # A stalled model gets at most 60% of what's left, so the next model still has a turn (most replies take ~1 s).
-        attempt = remaining if remaining < 2.5 else remaining * 0.6
+        # A stalled model gets at most attempt_cap (and 60% of what's left), so the next model still has a turn.
+        attempt = remaining if remaining < 2.5 else min(remaining * 0.6, attempt_cap)
         # 2.5 models think by default: slower and billed for tokens these short extraction tasks don't need.
         cfg = {**config, "thinkingConfig": {"thinkingBudget": 0}} if model.startswith("gemini-2.5") else config
         body = {"systemInstruction": {"parts": [{"text": system}]},
@@ -333,7 +440,7 @@ def gemini_json(system: str, user: str, schema: dict, budget: float | None = Non
             if r.status_code == 200:
                 return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
             last_error = RuntimeError(f"{model}: HTTP {r.status_code}")
-        except httpx.TimeoutException as e:
+        except (httpx.TransportError, KeyError, IndexError, ValueError) as e:  # timeout/network, or 200 with no candidates/bad JSON: try the next model
             last_error = e
     raise last_error or RuntimeError("no Gemini model available")
 
@@ -380,7 +487,8 @@ def english_in_latin(result: dict) -> dict:
     if not native.search(text):
         return result
     try:
-        out = gemini_json(SCRIPT_FIX_SYSTEM.format(lang=name), redact(text), SCRIPT_FIX_SCHEMA, budget=4.0)  # short: the user is waiting to see the text
+        # Once per memory on the whole transcript, so more words to list than a clip had; still short, the user is waiting to see the text.
+        out = gemini_json(SCRIPT_FIX_SYSTEM.format(lang=name), redact(text), SCRIPT_FIX_SCHEMA, budget=6.0, max_tokens=1024, attempt_cap=4.0)
     except Exception as e:
         log.warning("Gemini English-word fix failed: %s", type(e).__name__)
         return result
@@ -453,4 +561,4 @@ def answer_gemini(question: str, memories: list[dict], ui_lang: str, today: str)
             f"memories[{len(memories)}]: id|date|when|title|feelings|place|text\n{rows}")
     data = gemini_in_script(ANSWER_SYSTEM, user, ANSWER_SCHEMA, ui_lang, lambda d: [d.get("answer")])
     ids = {m["id"] for m in memories}
-    return {"answer": str(data.get("answer") or "")[:800], "memoryIds": [i for i in data.get("memoryIds") or [] if i in ids][:6]}
+    return {"answer": str(data.get("answer") or "")[:800], "memoryIds": [i for i in dict.fromkeys(data.get("memoryIds") or []) if i in ids][:6]}

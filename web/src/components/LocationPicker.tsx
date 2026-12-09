@@ -22,7 +22,7 @@ export default function LocationPicker({ initial, onSave, onCancel }: { initial?
     setLoc(l);
     const map = mapRef.current!;
     pinRef.current?.remove();
-    const color = getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || '#4B3F8F';
+    const color = getComputedStyle(document.documentElement).getPropertyValue('--color-primary').trim() || '#5B2EE5';
     pinRef.current = L.circleMarker([l.lat, l.lon], { radius: 11, color: '#fff', weight: 3, fillColor: color, fillOpacity: 1 }).addTo(map);
     if (zoom) map.setView([l.lat, l.lon], zoom);
   };

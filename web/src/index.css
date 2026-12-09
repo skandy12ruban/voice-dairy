@@ -1,56 +1,79 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: Inter, "Noto Sans Tamil", system-ui, sans-serif;
-  --color-ivory: #FAF9F6;
+  --spacing: calc(0.25rem / 0.875); /* keeps spacing at its old size; see the html font-size rule */
+  --font-sans: "Plus Jakarta Sans", "Noto Sans Tamil", system-ui, sans-serif;
+  --color-ivory: #F7F4FF;
   --color-surface: #FFFFFF;
-  --color-soft: #F7F5F0;
-  --color-ink: #1F1F1F;
-  --color-body: #3A3732;
-  --color-muted: #5A564F;
-  --color-line: #ECE8E0;
-  --color-line-strong: #D9D5CC;
-  --color-primary: #4B3F8F;
-  --color-primary-hover: #3E3378;
+  --color-soft: #F3EFFD;
+  --color-ink: #1D1838;
+  --color-body: #3A3452;
+  --color-muted: #5E5878;
+  --color-line: #EFEAFB;
+  --color-line-strong: #E7E1F7;
+  --color-primary: #5B2EE5;
+  --color-primary-hover: #3F1BB0;
   --color-on-primary: #FFFFFF;
-  --color-lav: #E8E4F6;
-  --color-lav-soft: #F1EEFA;
-  --color-lav-ink: #3F347A;
-  --color-sage: #DDEADF;
-  --color-sage-ink: #2F5A3A;
-  --color-peach: #FBE3D3;
-  --color-peach-ink: #7A3E17;
-  --color-blue: #DCE6F0;
-  --color-blue-ink: #24466B;
-  --color-rose: #F3E1EA;
-  --color-rose-ink: #6E2F4E;
-  --color-sand: #ECE8E0;
-  --color-sand-ink: #4A463F;
+  --color-lav: #EEE8FF;
+  --color-lav-soft: #E6DDFF;
+  --color-lav-ink: #4A23C4;
+  --color-sage: #DDF5EA;
+  --color-sage-ink: #1E6B47;
+  --color-peach: #FFE6DA;
+  --color-peach-ink: #9A3A12;
+  --color-blue: #E1ECFF;
+  --color-blue-ink: #1F4FA0;
+  --color-rose: #FFE3EC;
+  --color-rose-ink: #8A2D4F;
+  --color-sand: #F0EDF6;
+  --color-sand-ink: #4A4560;
   --color-warn: #FFF6DE;
   --color-warn-ink: #4D3A00;
-  --color-mark: #FFF1C9;
-  --color-mark-ink: #5C4300;
+  --color-mark: #FFF2CC;
+  --color-mark-ink: #6E5200;
   --color-danger: #9A2A20;
   --color-danger-line: #E6BDB8;
   --color-rec: #C8352B;
   --color-rec-soft: #FDE2E0;
+  /* One colour per feeling, picked to match the mood: warm for happy/excited, pink for proud/grateful, teal for calm,
+     sepia for nostalgic, blue for sad, slate for anxious, grey for tired, red for frustrated. */
+  --color-emo-happy: #FFF0BF;
+  --color-emo-happy-ink: #6B4D00;
+  --color-emo-excited: #FFE0C7;
+  --color-emo-excited-ink: #8A3A00;
+  --color-emo-proud: #FBE0F1;
+  --color-emo-proud-ink: #86215F;
+  --color-emo-grateful: #FFE0E3;
+  --color-emo-grateful-ink: #972338;
+  --color-emo-calm: #D5F2EC;
+  --color-emo-calm-ink: #0E5C52;
+  --color-emo-nostalgic: #F2E4D5;
+  --color-emo-nostalgic-ink: #694328;
+  --color-emo-sad: #DCE8FA;
+  --color-emo-sad-ink: #1E4C8A;
+  --color-emo-anxious: #E2E7EE;
+  --color-emo-anxious-ink: #384858;
+  --color-emo-tired: #ECE9E4;
+  --color-emo-tired-ink: #524D47;
+  --color-emo-frustrated: #FFDAD3;
+  --color-emo-frustrated-ink: #962A19;
 }
 
 :root[data-theme="dark"] {
-  --color-ivory: #141312;
-  --color-surface: #1E1D1B;
-  --color-soft: #262522;
-  --color-ink: #F3F0EA;
-  --color-body: #DAD5CC;
-  --color-muted: #B2ACA1;
-  --color-line: #2F2D29;
-  --color-line-strong: #46433D;
-  --color-primary: #A79CEB;
-  --color-primary-hover: #BDB4F2;
-  --color-on-primary: #17132E;
-  --color-lav: #2E2A4A;
-  --color-lav-soft: #24213A;
-  --color-lav-ink: #D4CDF7;
+  --color-ivory: #13111D;
+  --color-surface: #1C1929;
+  --color-soft: #242033;
+  --color-ink: #F2EFFA;
+  --color-body: #D8D3E6;
+  --color-muted: #ADA7C2;
+  --color-line: #2C2840;
+  --color-line-strong: #403A58;
+  --color-primary: #A891FF;
+  --color-primary-hover: #BFAFFF;
+  --color-on-primary: #1A0F45;
+  --color-lav: #2D2552;
+  --color-lav-soft: #251F44;
+  --color-lav-ink: #D6CCFF;
   --color-sage: #22352A;
   --color-sage-ink: #BFE0C8;
   --color-peach: #3D2A1E;
@@ -68,11 +91,33 @@
   --color-danger: #F2A49B;
   --color-danger-line: #6B3530;
   --color-rec-soft: #4A1E1A;
+  --color-emo-happy: #3D3210;
+  --color-emo-happy-ink: #F6DE8C;
+  --color-emo-excited: #45291A;
+  --color-emo-excited-ink: #FFC59A;
+  --color-emo-proud: #43213A;
+  --color-emo-proud-ink: #F5B8DF;
+  --color-emo-grateful: #46202A;
+  --color-emo-grateful-ink: #FFB8C3;
+  --color-emo-calm: #173B36;
+  --color-emo-calm-ink: #9FE3D4;
+  --color-emo-nostalgic: #3A2C20;
+  --color-emo-nostalgic-ink: #E8CBAE;
+  --color-emo-sad: #1B2E4A;
+  --color-emo-sad-ink: #AFCBF5;
+  --color-emo-anxious: #263039;
+  --color-emo-anxious-ink: #C3CFDC;
+  --color-emo-tired: #2F2D2A;
+  --color-emo-tired-ink: #D6D1CA;
+  --color-emo-frustrated: #47221C;
+  --color-emo-frustrated-ink: #FFB4A6;
 }
 
-html { font-size: 100%; }
-html[data-size="lg"] { font-size: 112.5%; }
-html[data-size="xl"] { font-size: 125%; }
+/* Text is 12.5% smaller than the rem default at every size step; --spacing (in @theme) undoes that for
+   padding, gaps and tap targets, so only the type shrinks. */
+html { font-size: 87.5%; }
+html[data-size="lg"] { font-size: 98.4375%; }
+html[data-size="xl"] { font-size: 109.375%; }
 
 body {
   margin: 0;
@@ -85,6 +130,9 @@ body {
   /* Long Tamil words at Extra-large text on a small phone break instead of pushing the page sideways. */
   overflow-wrap: break-word;
 }
+
+/* Unlayered, so it wins over the font-bold utility on every page title. */
+h1 { font-weight: 800; letter-spacing: -0.02em; }
 
 :focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 

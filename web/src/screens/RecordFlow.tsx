@@ -7,7 +7,7 @@ import { understand } from '../lib/analyze';
 import { intentOf } from '../lib/intents';
 import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
-import { candidates } from '../lib/languages';
+import { CANDIDATES } from '../lib/languages';
 import { startLiveSpeech } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
@@ -15,7 +15,8 @@ import { CATEGORIES, EMOTIONS, memoryDateFrom, summarize } from '../lib/memoryAI
 import { useRecorder } from '../lib/recorder';
 import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
-import { TranscribeError, transcribeBlob } from '../lib/transcribe';
+import { createStreamTranscriber } from '../lib/streamTranscribe';
+import { TranscribeError, fixScript, transcribeBlob } from '../lib/transcribe';
 import { say, stopSpeaking } from '../lib/tts';
 import type { AIResult, Engine, FollowUp, Memory } from '../lib/types';
 import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
@@ -37,6 +38,8 @@ export function RecordFlow() {
   const [stats, setStats] = useState({ peak: 1, avgRms: 0 });
   const [live, setLive] = useState('');
   const [liveFinal, setLiveFinal] = useState('');
+  const [partial, setPartial] = useState(''); // transcript of the clips finished so far, shown while the last one is pending
+  const tx = useRef<ReturnType<typeof createStreamTranscriber> | null>(null);
   const [text, setText] = useState('');
   const [words, setWords] = useState<{ w: string; p: number }[]>([]);
   const [engine, setEngine] = useState<EngineNote>('typed');
@@ -61,8 +64,6 @@ export function RecordFlow() {
   const lastAnswered = useRef(false);
   const onStopRef = useRef<() => void>(() => {});
   onStopRef.current = onStop;
-  const hf = settings.handsFree;
-  const listenLangs = candidates(settings.speechLang);
 
   // Entry: auto-start, typed entry, or resume an unfinished draft.
   useEffect(() => {
@@ -91,13 +92,18 @@ export function RecordFlow() {
   const recording = rec.state === 'recording' || rec.state === 'paused';
 
   async function onStart() {
-    setLive('');
+    setLive(''); setPartial('');
     // Fetched while the person talks; denied or slow just means no pin.
     navigator.geolocation?.getCurrentPosition((p) => { locRef.current = { lat: p.coords.latitude, lon: p.coords.longitude }; },
       () => {}, { timeout: 20000, maximumAge: 300000 });
-    const handsFree = getState().settings.handsFree;
-    // Hands-free: stop by itself ~3 s after the person finishes speaking.
-    if (await rec.start(handsFree ? { silenceMs: 3000, noSpeechMs: 12000, onAuto: () => onStopRef.current() } : undefined)) {
+    const stream = createStreamTranscriber(CANDIDATES, setPartial, getState().settings.speechLang);
+    tx.current = stream;
+    // Default: a pause to think must not end the memory, so only a full minute of silence stops it. Hands-free (opt-in)
+    // stops ~3 s after the person finishes. maxMs only guards a mic left on.
+    // Every ~5 s of speech is transcribed in the background, so only the last clip is left to wait for after "stop".
+    // 5 s measured as accurate as 10 s (0.97 vs script); 4 s dropped to 0.87 and 3 s to 0.52, so don't go lower.
+    const quiet = getState().settings.handsFree ? { silenceMs: 3_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
+    if (await rec.start({ ...quiet, maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
       liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => setLive(`${f} ${i}`.trim()));
     }
   }
@@ -122,7 +128,9 @@ export function RecordFlow() {
   async function runTranscribe(blob: Blob, s: { peak: number; avgRms: number }) {
     setStep('processing'); setStage(1); setProblem(null);
     try {
-      const r = await transcribeBlob(blob, candidates(getState().settings.speechLang));
+      // A fresh recording was transcribed clip by clip while talking; a resumed draft has no clips, so do it whole.
+      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, CANDIDATES, getState().settings.speechLang);
+      const r = await fixScript(raw); // one Gemini call for the whole memory, only if English words came out in an Indian script
       setStage(2);
       setText(r.text); setWords(r.words); setDetected(r.detectedLanguage);
       setEngine(r.fallbackReason ? 'fallback' : r.engine);
@@ -154,9 +162,20 @@ export function RecordFlow() {
     navigate('/home');
   }
 
+  // Started as soon as the text is on the confirm screen, so it's ready (or nearly) by the time they say yes.
+  const early = useRef<{ key: string; p: ReturnType<typeof understand> } | null>(null);
+  const understandFor = (s: string) => {
+    const key = `${uiLang}|${getState().settings.speechLang}|${s.trim()}`;
+    if (early.current?.key !== key) early.current = { key, p: understand(s, uiLang, getState().settings.speechLang) };
+    return early.current.p;
+  };
+  useEffect(() => {
+    if (step === 'confirm' && !editing && text.trim()) understandFor(text);
+  }, [step, editing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function toReflect() {
     setStep('processing'); setStage(2);
-    const { ai: result, questions: qs } = await understand(text, uiLang, getState().settings.speechLang);
+    const { ai: result, questions: qs } = await understandFor(text);
     setAi(result); setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText(''); setFuAudioId(undefined);
     lastAnswered.current = false;
     setStep('reflect');
@@ -177,7 +196,7 @@ export function RecordFlow() {
   // ---------- hands-free conversation ----------
   async function askConfirm() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs).catch(() => null);
+    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
     if (heard === undefined) return; // cancelled
     const intent = intentOf(heard?.text, ['yes', 'no', 'again', 'edit']);
     if (intent === 'yes') toReflect();
@@ -191,21 +210,21 @@ export function RecordFlow() {
     setVoiceMsg(null);
     let heard;
     try {
-      heard = await voice.listen(listenLangs, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
+      heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
     } catch (e) {
       setVoiceMsg(t(e instanceof TranscribeError ? 'type.voiceOffline' : 'type.voiceNoMic'));
       return;
     }
     if (heard === undefined) return; // cancelled
     if (!heard) { setVoiceMsg(t('type.voiceNothing')); return; }
-    const said = heard.text;
+    const said = (await fixScript({ text: heard.text, words: [], detectedLanguage: settings.speechLang })).text;
     setText((x) => (x.trim() ? `${x.trimEnd()} ${said}` : said));
     setWords([]);
   }
 
   async function askFollowUp() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
+    const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
     if (heard === undefined) return;
     if (!heard || (heard.text.split(/\s+/).length <= 3 && intentOf(heard.text, ['skip', 'no']))) { nextQuestion(true); return; }
     const id = newId();
@@ -215,7 +234,7 @@ export function RecordFlow() {
 
   async function askSave() {
     setVoiceMsg(null);
-    const heard = await voice.listen(listenLangs).catch(() => null);
+    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
     if (heard === undefined) return;
     const intent = intentOf(heard?.text, ['yes', 'no', 'edit']);
     if (intent === 'yes') save();
@@ -322,7 +341,7 @@ export function RecordFlow() {
                   : <Button size="lg" onClick={rec.pause}><Pause aria-hidden />{t('rec.pause')}</Button>}
                 <Button size="lg" variant="dark" onClick={onStop}><Square aria-hidden />{t('rec.stop')}</Button>
               </div>
-              <span className="text-[0.9375rem] text-muted">{hf ? t('rec.autoStop') : t('rec.yourSpace')}</span>
+              <span className="text-[0.9375rem] text-muted">{settings.handsFree ? t('rec.autoStop') : t('rec.yourSpace')}</span>
             </>
           ) : (
             <>
@@ -345,6 +364,7 @@ export function RecordFlow() {
               </li>
             ))}
           </ol>
+          {partial && <p className="m-0 w-full rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">{partial}</p>}
         </div>
       )}
 

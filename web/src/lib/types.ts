@@ -56,6 +56,7 @@ export type TranscribeResult = {
   words: { w: string; p: number }[];
   silent: boolean;
   languageProb?: number;
+  mixed?: boolean; // Tanglish: said in English letters, spoken language is Tamil
   noSpeechProb?: number;
   avgLogprob?: number | null;
   fallbackReason?: string;

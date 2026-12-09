@@ -1,5 +1,6 @@
 import base64
 import binascii
+import os
 import re
 import threading
 
@@ -30,32 +31,58 @@ def server_error(_: Request, e: Exception):
 def startup():
     threading.Thread(target=engines.warm_up, daemon=True).start()
 
-LANG_RE = re.compile(r"^[a-z]{2}$")
+LANG_RE = re.compile(r"[a-z]{2}")  # used with fullmatch: "$" would accept a trailing newline
+# Whisper is CPU-bound, so extra parallel clips only add latency (and starve /api/health): shed load instead.
+busy = threading.BoundedSemaphore(int(os.getenv("MAX_TRANSCRIBES", "6")))
 
 
 class TranscribeIn(BaseModel):
-    audio: str = Field(min_length=1, max_length=34_000_000)  # base64 of a <=25 MB WAV
+    audio: str = Field(min_length=1, max_length=11_000_000)  # base64 of 240 s of 16 kHz WAV; the app's Opus is ~14x smaller
     languages: list[str] | None = Field(default=None, max_length=12)
+    prefer: str | None = Field(default=None, pattern=r"^[a-z]{2}$")  # language heard so far in this recording
+    context: str | None = Field(default=None, max_length=300)  # the previous clip's last words, as a Whisper prompt
 
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "engine": engines.engine_name(), "understanding": "gemini" if engines.gemini_key() else "local"}
+    return {"ok": True, "engine": engines.engine_name(), "understanding": "gemini" if engines.gemini_key() else "local", "whisper": engines.whisper_state}
 
 
 @app.post("/api/transcribe")
 def transcribe(body: TranscribeIn):
     langs = body.languages
-    if langs and not all(LANG_RE.match(code) for code in langs):
+    if langs and not all(LANG_RE.fullmatch(code) for code in langs):
         raise HTTPException(400, "languages must be 2-letter ISO 639-1 codes")
     try:
-        wav = base64.b64decode(body.audio, validate=True)
+        audio = base64.b64decode(body.audio, validate=True)
     except (binascii.Error, ValueError):
         raise HTTPException(400, "audio must be base64")
+    if not busy.acquire(blocking=False):
+        raise HTTPException(503, "busy, try again in a few seconds", headers={"Retry-After": "5"})
     try:
-        return engines.transcribe(wav, langs)
+        return engines.transcribe(audio, langs, body.prefer, body.context)
     except engines.AudioError as e:
         raise HTTPException(400, str(e))
+    finally:
+        busy.release()
+
+
+class Word(BaseModel):
+    w: str = Field(max_length=100)
+    p: float
+
+
+class FixScriptIn(BaseModel):
+    text: str = Field(min_length=1, max_length=20000)
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2}$")
+    words: list[Word] = Field(default=[], max_length=5000)
+
+
+@app.post("/api/fix-script")
+def fix_script(body: FixScriptIn):
+    """English words Whisper wrote in an Indian script -> English letters, once per memory (not per clip). Never fails: unchanged on any error."""
+    r = engines.english_in_latin({"text": body.text, "detectedLanguage": body.language, "words": [w.model_dump() for w in body.words]})
+    return {"text": r["text"], "words": r["words"]}
 
 
 class AnalyzeIn(BaseModel):

@@ -17,11 +17,12 @@ services:
       - path: .env
         required: false
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health', timeout=3)"]
+      # Healthy only once Whisper is loaded and has run once (an api that answers but cannot transcribe is not healthy).
+      test: ["CMD", "python", "-c", "import json, urllib.request as u; assert json.load(u.urlopen('http://localhost:8000/api/health', timeout=3))['whisper'] == 'ready'"]
       interval: 10s
       timeout: 5s
       retries: 6
-      start_period: 20s
+      start_period: 60s
 
   # DhVaani-0.5 voice. Healthy as soon as it serves /health; the model itself may still be
   # downloading/loading (status "loading"), or absent without HF_TOKEN (status "no_token").

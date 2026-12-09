@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronRight, Loader2, Square, Volume2 } from 'lucide-react';
+import { Loader2, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
-import { RecordButton, toast } from '../components/ui';
-import { candidates } from '../lib/languages';
+import { Card, Label, toast } from '../components/ui';
+import { CANDIDATES } from '../lib/languages';
 import { answer, textOf } from '../lib/memoryAI';
+import { navigate, useRoute } from '../lib/router';
 import { getState, updateSettings, useAppState } from '../lib/store';
 import { TranscribeError } from '../lib/transcribe';
 import { useListen } from '../lib/useListen';
@@ -28,6 +29,9 @@ export function Ask() {
   useEffect(() => () => stopSpeaking(), []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
   useEffect(() => { if (voice.error) toast(t('p.denied')); }, [voice.error, t]);
+  // A question handed over from another screen (#/ask?q=...) is asked once, then cleared from the address.
+  const handed = useRoute().query.get('q');
+  useEffect(() => { if (handed) { navigate('/ask'); ask(handed); } }, [handed]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function ask(question: string) {
     const q = question.trim();
@@ -79,7 +83,7 @@ export function Ask() {
     if (voice.phase === 'listening') return voice.finish();
     if (voice.phase !== 'idle') return;
     try {
-      const heard = await voice.listen(candidates(settings.speechLang), { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
+      const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
       if (heard) ask(heard.text);
       else if (heard === null) toast(t('p.silence'));
     } catch (e) {
@@ -97,7 +101,7 @@ export function Ask() {
   const thinking = busy || voice.phase === 'thinking';
 
   return (
-    <Page>
+    <Page className="min-h-[calc(100dvh-112px)] lg:min-h-[calc(100dvh-40px)]">
       <div>
         <h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('nav.askLong')}</h1>
         <p className="m-0 text-base text-muted lg:text-lg">{t('ask.subtitle')}</p>
@@ -107,21 +111,16 @@ export function Ask() {
         {turns.map((turn) => (
           <div key={turn.id} className="fade-up flex flex-col gap-3">
             <div className="max-w-[85%] self-end rounded-[20px_20px_6px_20px] bg-primary px-4 py-3.5 text-lg text-on-primary">{turn.question}</div>
-            <div className="flex flex-col gap-3 rounded-[20px_20px_20px_6px] border border-line bg-surface p-4">
+            <Card className="flex flex-col gap-3 p-4">
+              <span className="flex items-center gap-1.5 text-sm font-bold text-primary"><Sparkles size={14} aria-hidden />{t('app.name')}</span>
               <span className="text-lg leading-snug">{turn.text}</span>
               {turn.support && <SupportCard />}
               {turn.matches.length > 0 && (
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {turn.matches.map((m) => (
-                    <a key={m.id} href={`#/memory/${m.id}`} className="flex min-h-[60px] items-center gap-3 rounded-[14px] bg-soft px-3 py-2 text-ink no-underline hover:bg-line">
-                      <span className="flex size-11 shrink-0 flex-col items-center justify-center rounded-xl bg-peach text-xs leading-tight font-bold text-peach-ink">
-                        {new Date(m.memoryDate).toLocaleDateString(locale, { day: 'numeric', month: 'short' })}
-                      </span>
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="text-base font-bold">{m.ai.title}</span>
-                        <span className="truncate text-sm text-muted">{m.ai.emotions.map((e) => t(`emo.${e}` as Key)).join(', ')}{m.ai.category && ` · ${t(`cat.${m.ai.category}` as Key)}`}</span>
-                      </span>
-                      <ChevronRight size={20} className="shrink-0 text-muted" aria-hidden />
+                    <a key={m.id} href={`#/memory/${m.id}`} className="flex min-h-13 items-center justify-between gap-3 rounded-[14px] bg-soft px-4 py-2.5 text-ink no-underline hover:bg-lav">
+                      <span className="min-w-0 text-base font-bold">{m.ai.title}</span>
+                      <span className="shrink-0 text-sm text-muted">{new Date(m.memoryDate).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' })}</span>
                     </a>
                   ))}
                 </div>
@@ -138,7 +137,7 @@ export function Ask() {
                   </>
                 )}
               </div>
-            </div>
+            </Card>
           </div>
         ))}
         {thinking && <p className="m-0 flex items-center gap-2 text-muted"><Loader2 className="animate-spin" size={18} />{t('ask.thinking')}</p>}
@@ -146,20 +145,29 @@ export function Ask() {
       </div>
 
       {turns.length === 0 && (
-        <div className="flex flex-wrap gap-2">
-          {(['ask.s0', 'ask.s1', 'ask.s2'] as Key[]).map((k, i) => (
+        <div className="flex flex-col items-start gap-2">
+          <Label>{t('ask.tryAsking')}</Label>
+          {(['ask.s0', 'ask.s1', 'ask.s2'] as Key[]).map((k) => (
             <button key={k} onClick={() => ask(t(k))}
-              className={`min-h-11 rounded-full px-4 py-2 text-left text-[0.9375rem] font-semibold cursor-pointer ${['bg-peach text-peach-ink', 'bg-blue text-blue-ink', 'bg-sage text-sage-ink'][i]}`}>{t(k)}</button>
+              className="press min-h-11 rounded-full border-[1.5px] border-line-strong bg-surface px-4 py-2 text-left text-[0.9375rem] font-semibold text-ink cursor-pointer hover:bg-soft">{t(k)}</button>
           ))}
         </div>
       )}
 
+      {/* One pill: typed question on the left, the mic inside it on the right (as in the design). */}
       <form onSubmit={(e) => { e.preventDefault(); ask(input); }}
-        className="sticky bottom-[100px] flex items-center gap-2.5 rounded-[24px] bg-ivory py-2 lg:bottom-4">
-        <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={recording ? t('ask.listening') : t('ask.placeholder')} aria-label={t('ask.placeholder')}
-          className="min-h-[60px] min-w-0 flex-1 rounded-[20px] border-[1.5px] border-line-strong bg-surface px-4 text-[1.0625rem] text-ink outline-none focus:border-primary" />
-        <RecordButton size={60} active={recording} label={recording ? t('rec.stop') : t('ask.placeholder')} onClick={onMic}
-          icon={thinking ? <Loader2 className="animate-spin" size={24} /> : recording ? <Square size={22} fill="currentColor" /> : undefined} />
+        className="sticky bottom-[100px] mt-auto bg-ivory py-2 lg:bottom-4">
+        <div className="flex items-center gap-2 rounded-full border-[1.5px] border-line-strong bg-surface py-1.5 pr-1.5 pl-5 focus-within:border-primary">
+          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={recording ? t('ask.listening') : t('ask.placeholder')} aria-label={t('ask.placeholder')}
+            className="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-[1.0625rem] text-ink outline-none" />
+          <span className="relative inline-flex">
+            {recording && <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden />}
+            <button type="button" onClick={onMic} aria-label={recording ? t('rec.stop') : t('ask.placeholder')} title={recording ? t('rec.stop') : t('ask.placeholder')}
+              className={`press relative flex size-12 items-center justify-center rounded-full text-on-primary cursor-pointer ${recording ? 'bg-ink' : 'bg-primary'}`}>
+              {thinking ? <Loader2 className="animate-spin" size={22} aria-hidden /> : recording ? <Square size={18} fill="currentColor" aria-hidden /> : <Mic size={22} aria-hidden />}
+            </button>
+          </span>
+        </div>
       </form>
     </Page>
   );

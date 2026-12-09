@@ -7,7 +7,7 @@
 Talks to the app over HTTP only (default http://localhost:3000), so it measures what users get. Standard library only.
 Writes eval/results/<time>.json and .md. Each run makes about (clips x repeat + questions) Gemini calls.
 """
-import argparse, base64, json, re, shutil, statistics, subprocess, sys, time, urllib.request, wave
+import argparse, base64, io, json, re, shutil, statistics, subprocess, sys, time, urllib.request, wave
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -85,6 +85,18 @@ def to_wav(src, out):
         sys.exit("Need afconvert (macOS) or ffmpeg to convert audio.")
 
 
+def wav_chunks(data: bytes, seconds: int):
+    """16 kHz mono 16-bit WAV -> WAV pieces of `seconds` each (the last may be shorter)."""
+    with wave.open(io.BytesIO(data)) as w:
+        frames = w.readframes(w.getnframes())
+    step = 16000 * 2 * seconds
+    for i in range(0, len(frames), step):
+        buf = io.BytesIO()
+        with wave.open(buf, "wb") as o:
+            o.setnchannels(1); o.setsampwidth(2); o.setframerate(16000); o.writeframes(frames[i:i + step])
+        yield buf.getvalue()
+
+
 def clip_wav(clip, synth):
     out = HERE / "clips" / f"{clip['id']}.wav"
     out.parent.mkdir(exist_ok=True)
@@ -148,13 +160,30 @@ def main():
                              "invented": [] if err else invented(c["text"], res), "followUps": res.get("followUps")})
     for c in cases["clips"]:
         wav = clip_wav(c, a.synth)
-        langs = ["en", "ta"] if c["lang"] == "en" else [c["lang"], "en"]  # what the app sends (lib/languages.ts candidates)
-        audio = base64.b64encode(wav.read_bytes()).decode()
-        res, s, err = post(a.base, "/api/transcribe", {"audio": audio, "languages": langs})
+        # What the app does: ~5 s clips, every language a candidate, the chosen language as a hint, the previous clip's
+        # text as context, then one /api/fix-script for the whole memory. Fixed 5 s cuts (the app cuts at a pause) are harsher.
+        parts, s, err, ctx = [], 0.0, None, None
+        for chunk in wav_chunks(wav.read_bytes(), 5):
+            body = {"audio": base64.b64encode(chunk).decode(), "prefer": c["lang"], "context": ctx}
+            r, t, e = post(a.base, "/api/transcribe", body)
+            s += t; err = err or e
+            if r and not r.get("silent"):
+                parts.append(r); ctx = r["text"][-120:]
+        chars = {}  # same rule as the app's mergeResults: the language with the most transcribed characters
+        for p in parts:
+            if p.get("detectedLanguage"):
+                chars[p["detectedLanguage"]] = chars.get(p["detectedLanguage"], 0) + len(p["text"])
+        merged = {"text": " ".join(p["text"].strip() for p in parts), "words": [w for p in parts for w in p.get("words", [])],
+                  "detectedLanguage": max(chars, key=chars.get) if chars else None}
+        res = merged
+        if merged["text"] and merged["detectedLanguage"] not in (None, "en"):
+            fixed, t, _ = post(a.base, "/api/fix-script", {"text": merged["text"], "language": merged["detectedLanguage"], "words": merged["words"]})
+            s += t
+            res = {**merged, **(fixed or {})}
         lat["transcribe"].append(s)
-        hyp = (res or {}).get("text", "")
+        hyp = res.get("text", "")
         clips.append({"id": c["id"], "lang": c["lang"], "ref": c["text"], "hyp": hyp, "error": err, "seconds": round(s, 2),
-                      "detected": (res or {}).get("detectedLanguage"), "wer": round(wer(c["text"], hyp), 3), "cer": round(cer(c["text"], hyp), 3)})
+                      "detected": res.get("detectedLanguage"), "wer": round(wer(c["text"], hyp), 3), "cer": round(cer(c["text"], hyp), 3)})
         analyse(c)
         print(f"  {c['id']:<16} WER {clips[-1]['wer']:.2f}  {clips[-1]['seconds']:.1f}s  {hyp[:60]}", flush=True)
 

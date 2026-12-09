@@ -14,8 +14,8 @@ export default defineConfig({
         name: 'Voice Diary',
         short_name: 'Voice Diary',
         description: 'Preserve your special moments simply by speaking.',
-        theme_color: '#4B3F8F',
-        background_color: '#FAF9F6',
+        theme_color: '#5B2EE5',
+        background_color: '#F7F4FF',
         display: 'standalone',
         start_url: '/',
         icons: [
