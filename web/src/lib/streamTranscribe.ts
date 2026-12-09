@@ -38,7 +38,9 @@ export function createStreamTranscriber(langs: string[], onText: (text: string) 
       for (let attempt = 0; ; attempt++) {
         try {
           // Every clip may be any language (people switch); a short clip the server is unsure about keeps `pinned`.
-          const r = await transcribeBlob(s.blob, langs, pinned ?? undefined);
+          // The previous clip's text, when ready, is the prompt: names and spellings carry across the cut.
+          const prev = slots[slots.indexOf(s) - 1]?.result;
+          const r = await transcribeBlob(s.blob, langs, pinned ?? undefined, prev && !prev.silent ? prev.text.slice(-120) : undefined);
           s.result = r;
           if (!r.silent && !r.mixed && (r.languageProb ?? 0) >= 0.7 && r.detectedLanguage) pinned = r.detectedLanguage;
           onText(slots.filter((x) => x.result && !x.result.silent).map((x) => x.result!.text.trim()).join(' '));

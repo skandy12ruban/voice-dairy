@@ -39,7 +39,7 @@ def test_no_key_uses_local_engine(monkeypatch):
 def test_wispr_failure_falls_back_to_local(monkeypatch):
     monkeypatch.setenv("WISPR_FLOW_API_KEY", "fl-test")
     monkeypatch.setattr(engines, "transcribe_wispr", lambda *a: (_ for _ in ()).throw(RuntimeError("401")))
-    monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None: {"text": "vanakkam", "engine": "local"})
+    monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None, x=None: {"text": "vanakkam", "engine": "local"})
     tone = 0.3 * np.sin(np.linspace(0, 2000, 16000))
     r = client.post("/api/transcribe", json={"audio": b64(tone), "languages": ["ta", "en"]})
     assert r.json() == {"text": "vanakkam", "engine": "local", "fallbackReason": "wispr_unavailable"}
@@ -200,7 +200,7 @@ def test_language_code_with_trailing_newline_is_rejected():
 
 def test_quiet_speech_is_not_dropped_as_silence(monkeypatch):
     monkeypatch.delenv("WISPR_FLOW_API_KEY", raising=False)
-    monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None: {"text": "hello", "engine": "local"})
+    monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None, x=None: {"text": "hello", "engine": "local"})
     quiet = 0.01 * np.sin(np.linspace(0, 2000, 16000))  # peak 0.01: quiet speaker, still above the mic noise floor
     assert client.post("/api/transcribe", json={"audio": b64(quiet)}).json()["text"] == "hello"
 
@@ -286,3 +286,89 @@ def test_devanagari_output_is_moved_to_the_spoken_languages_script():
     assert engines.native_script("आज", "hi") == "आज"                 # Hindi stays Devanagari
     assert engines.native_script("office रोजु।", "te") == "office రోజు।"  # Latin and danda untouched
     assert engines.native_script("ऩ", "te") == "ऩ"                   # no such letter in Telugu: left as is, not a broken char
+
+
+def opus_webm(samples: np.ndarray, rate: int = 48000) -> bytes:
+    """What Chrome's MediaRecorder sends: Opus in WebM."""
+    import av
+    buf = io.BytesIO()
+    with av.open(buf, "w", format="webm") as c:
+        s = c.add_stream("libopus", rate=rate, layout="mono")
+        s.bit_rate = 24000
+        pcm = (np.clip(samples, -1, 1) * 32767).astype(np.int16)
+        for i in range(0, pcm.size, 960):
+            f = av.AudioFrame.from_ndarray(pcm[i:i + 960].reshape(1, -1), format="s16", layout="mono")
+            f.sample_rate = rate
+            for p in s.encode(f):
+                c.mux(p)
+        for p in s.encode(None):
+            c.mux(p)
+    return buf.getvalue()
+
+
+def test_browser_opus_is_decoded_to_16k_and_much_smaller_than_wav():
+    tone = 0.3 * np.sin(np.linspace(0, 2 * np.pi * 440 * 5, 48000 * 5))
+    webm = opus_webm(tone)
+    out = engines.decode_audio(webm)
+    assert abs(out.size - 16000 * 5) < 1600 and np.max(np.abs(out)) > 0.2
+    assert len(webm) * 5 < len(wav_bytes(tone[::3]))  # 24 kbps Opus vs 256 kbps WAV (a pure tone; speech compresses more)
+
+
+def test_compressed_decode_bomb_is_stopped_while_decoding(monkeypatch):
+    monkeypatch.setattr(engines, "MAX_AUDIO_S", 2)
+    r = client.post("/api/transcribe", json={"audio": base64.b64encode(opus_webm(np.zeros(48000 * 3))).decode()})
+    assert r.status_code == 400 and "longer" in r.json()["detail"]
+
+
+def test_clip_transcribe_makes_no_gemini_call_and_passes_context(monkeypatch):
+    monkeypatch.delenv("WISPR_FLOW_API_KEY", raising=False)
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("Gemini per clip")))
+    seen = {}
+    monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None, x=None: seen.update(ctx=x) or {"text": "மீட்டிங்", "detectedLanguage": "ta", "engine": "local", "words": []})
+    tone = 0.3 * np.sin(np.linspace(0, 2000, 16000))
+    r = client.post("/api/transcribe", json={"audio": b64(tone), "context": "நேத்து ஆபீஸ்"})
+    assert r.json()["text"] == "மீட்டிங்" and seen["ctx"] == "நேத்து ஆபீஸ்"
+
+
+def test_fix_script_once_per_memory(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    calls = []
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: calls.append(k) or {"fixes": [{"from": "மீட்டிங்", "to": "meeting"}]})
+    r = client.post("/api/fix-script", json={"text": "இன்னைக்கு மீட்டிங் நல்லா", "language": "ta", "words": [{"w": "மீட்டிங்", "p": 0.9}]})
+    assert r.json() == {"text": "இன்னைக்கு meeting நல்லா", "words": [{"w": "meeting", "p": 0.9}]}
+    assert len(calls) == 1 and calls[0]["max_tokens"] == 1024
+    # Gemini down: the text comes back unchanged, never an error.
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("503")))
+    assert client.post("/api/fix-script", json={"text": "மீட்டிங்", "language": "ta"}).json()["text"] == "மீட்டிங்"
+    assert client.post("/api/fix-script", json={"text": "x", "language": "tamil"}).status_code == 422
+
+
+def test_stalled_model_is_capped_so_the_next_model_gets_a_turn(monkeypatch):
+    import httpx
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    timeouts, bodies = [], []
+
+    def post(*a, timeout, json, **kw):
+        timeouts.append(timeout); bodies.append(json)
+        if len(timeouts) == 1:
+            raise httpx.ReadTimeout("stalled")
+        return httpx.Response(200, json={"candidates": [{"content": {"parts": [{"text": "{\"ok\": 1}"}]}}]})
+
+    monkeypatch.setattr(engines.http, "post", post)
+    assert engines.gemini_json("sys", "hi", {}) == {"ok": 1}
+    assert timeouts[0] <= engines.GEMINI_ATTEMPT_S and len(timeouts) == 2
+    assert bodies[0]["generationConfig"]["maxOutputTokens"] == 400
+
+
+def test_short_tail_clip_keeps_the_recordings_language(monkeypatch):
+    class Model:
+        def detect_language(self, s): return None, None, [("en", 0.73), ("ta", 0.02)]
+        def transcribe(self, s, language, **kw):
+            Model.lang = language
+            return [], None
+    monkeypatch.setattr(engines, "local_model", lambda: Model())
+    engines.transcribe_local(np.zeros(int(16000 * 0.84)), engines.DEFAULT_LANGS, "ta")
+    assert Model.lang == "ta"  # under 2 s: the guess is noise
+    engines.transcribe_local(np.zeros(16000 * 5), engines.DEFAULT_LANGS, "ta")
+    assert Model.lang == "en"  # a full clip with a confident switch still wins

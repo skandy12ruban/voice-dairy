@@ -9,6 +9,7 @@ export type AutoStop = { silenceMs?: number; noSpeechMs?: number; maxMs?: number
 
 export type Segments = { ms: number; onSegment: (blob: Blob) => void };
 
+const OPUS: MediaRecorderOptions = { audioBitsPerSecond: 24_000 };
 const BARS = 32;
 const quiet = () => Array<number>(BARS).fill(0);
 
@@ -81,14 +82,15 @@ export function useRecorder() {
     x.ctx = ctx;
     const buf = new Float32Array(analyser.fftSize);
 
-    const rec = new MediaRecorder(stream);
+    // 24 kbps mono Opus: ASR is as good as WAV for speech, and a 5 s clip is ~15 KB to upload instead of ~225 KB.
+    const rec = new MediaRecorder(stream, OPUS);
     rec.ondataavailable = (e) => e.data.size && x.chunks.push(e.data);
     rec.start(250);
     x.rec = rec;
     // A second recorder on the same stream, restarted per segment: each blob is a complete file (a slice of the main one is not decodable).
     const startSeg = () => {
       const chunks: Blob[] = [];
-      const sr = new MediaRecorder(stream);
+      const sr = new MediaRecorder(stream, OPUS);
       sr.ondataavailable = (e) => e.data.size && chunks.push(e.data);
       sr.onstop = () => { if (chunks.length) segments?.onSegment(new Blob(chunks, { type: sr.mimeType || 'audio/webm' })); };
       sr.start();

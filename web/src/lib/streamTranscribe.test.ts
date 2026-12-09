@@ -56,8 +56,27 @@ describe('createStreamTranscriber', () => {
     await t.finish();
     t.add(blob());
     await t.finish();
-    expect(transcribeBlob.mock.calls[0].slice(1)).toEqual([['ta', 'en', 'hi', 'te'], 'hi']); // first clip: their setting
-    expect(transcribeBlob.mock.calls[1].slice(1)).toEqual([['ta', 'en', 'hi', 'te'], 'ta']);  // then what was actually heard
+    expect(transcribeBlob.mock.calls[0].slice(1, 3)).toEqual([['ta', 'en', 'hi', 'te'], 'hi']); // first clip: their setting
+    expect(transcribeBlob.mock.calls[1].slice(1, 3)).toEqual([['ta', 'en', 'hi', 'te'], 'ta']);  // then what was actually heard
+  });
+
+  it("gives Whisper the previous clip's last words as context, once that clip is done", async () => {
+    transcribeBlob.mockResolvedValueOnce(r('x'.repeat(200) + ' Ravi')).mockResolvedValueOnce(r('later'));
+    const t = createStreamTranscriber(['ta', 'en'], () => {});
+    t.add(blob());
+    t.add(blob()); // first still pending: no context, nothing waits
+    expect(transcribeBlob.mock.calls[0][3]).toBeUndefined();
+    expect(transcribeBlob.mock.calls[1][3]).toBeUndefined();
+    await t.finish();
+    transcribeBlob.mockResolvedValueOnce(r('end'));
+    t.add(blob());
+    await t.finish();
+    expect(transcribeBlob.mock.calls[2][3]).toBe('later');
+    transcribeBlob.mockReset().mockResolvedValueOnce(r('a'.repeat(200) + ' Ravi')).mockResolvedValueOnce(r('b'));
+    const u = createStreamTranscriber(['ta'], () => {});
+    u.add(blob()); await u.finish(); u.add(blob()); await u.finish();
+    expect(transcribeBlob.mock.calls[1][3]).toHaveLength(120);
+    expect(transcribeBlob.mock.calls[1][3]).toMatch(/ Ravi$/);
   });
 
   it('follows the speaker when they switch language confidently, but not on an unsure clip', async () => {

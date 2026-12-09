@@ -52,7 +52,7 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 |---|---|
 | Hands-free | On by default. Each step is read aloud; tap the mic and answer by voice. Recording stops by itself when you stop talking. Yes / no work in all 8 languages ("yes", "aamaa / seri", "haan / nahi", "avunu", "haudu", "athe", ...), plus "edit" and "skip" in English and Tamil. Buttons always work too. |
 | Welcome | Tap once and say a few words. The app **detects your language** (Tamil, English, Hindi, Telugu, Kannada, Malayalam, Bengali, Marathi) then **asks out loud** whether to continue in your language or English and listens for the answer. Tamil + English speech is recognised as Tamil. Tamil and English interfaces are built in. You can also pick the language manually. |
-| Record | Real audio (MediaRecorder), live waveform, timer, pause / resume / stop / cancel, and rough live text from the browser. **Type a memory** has a *Speak to type* mic too: it uses the app's own speech model and adds what you say to the text. |
+| Record | Real audio (MediaRecorder, 24 kbps Opus, uploaded as is and decoded on the server: ~15 KB per 5 s clip instead of ~225 KB of WAV), live waveform, timer, pause / resume / stop / cancel, and rough live text from the browser. **Type a memory** has a *Speak to type* mic too: it uses the app's own speech model and adds what you say to the text. |
 | Confirm | *"Did I understand that correctly?"* Words the model is unsure of are highlighted. Tap a word to fix it, edit the text, play the recording, or record again. Nothing is saved yet. |
 | Understand + ReflectBack | **Google Gemini** (when `GEMINI_API_KEY` is set) extracts the title, feelings, category, people and **the place it happened** from the confirmed text, plus 2 follow-up questions, **in the language you speak**, in casual everyday style (common English words like "phone" or "office" stay, but it never replies mostly in English); without a key, on-device rules do it. Anything not mentioned shows **"Not mentioned"**, so nothing is guessed. Up to 2 follow-up questions; answer by voice or text, or skip. |
 | Review & save | The full memory, saved **only** when you tap *Save memory*. |
@@ -76,8 +76,8 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 - **Fallback:** `faster-whisper small` runs locally inside the `api` container. It needs no key and sends nothing to third parties.
 - The interface always says which engine transcribed a memory.
 - **Tanglish:** Whisper hears Tanglish as English and garbles it, so the server gives it a short Tanglish example to keep romanised Tamil words as spoken ("office la romba nalla day") and reports the language as Tamil.
-- **Gemini (optional):** `POST /api/analyze` sends only the confirmed text (never audio) to Gemini with a fixed JSON schema. If a model is overloaded it tries `gemini-3.5-flash-lite` → `gemini-2.5-flash` → `gemini-3.8-flash`; if all fail, on-device rules are used.
-- **English words in Indian-language speech:** Whisper writes them in the language's script (மீட்டிங், मीटिंग). When a Gemini key is set, the server asks Gemini which words are English and swaps only those to English letters (meeting, office-ல), for Tamil, Hindi, Marathi, Telugu, Kannada, Malayalam and Bengali; every swap is checked, so native words are never rewritten. Without a key the transcript is shown as Whisper heard it.
+- **Gemini (optional):** `POST /api/analyze` sends only the confirmed text (never audio) to Gemini with a fixed JSON schema. If a model is overloaded or silent for 2.5 s it tries `gemini-3.5-flash-lite` → `gemini-2.5-flash` → `gemini-3.8-flash`; if all fail, on-device rules are used. Analysis starts while the confirm screen reads your words back, so it's usually ready when you say yes. A memory makes at most 2 Gemini calls (script fix + analysis), however long it is.
+- **English words in Indian-language speech:** Whisper writes them in the language's script (மீட்டிங், मीटिंग). When a Gemini key is set, the app asks Gemini once per memory, when recording stops (not once per clip), which words are English and swaps only those to English letters (meeting, office-ல), for Tamil, Hindi, Marathi, Telugu, Kannada, Malayalam and Bengali; every swap is checked, so native words are never rewritten. Without a key the transcript is shown as Whisper heard it.
 - Every text box also works with the **Wispr Flow desktop app**: you can dictate into it.
 
 ## Voice: DhVaani-0.5
@@ -96,7 +96,7 @@ docker-compose.yml
 ├── web/   React 18 + TypeScript + Tailwind v4 + vite-plugin-pwa, served by nginx on :3000 (proxies /api)
 │   └── src/
 │       ├── screens/      Welcome, Home, RecordFlow (record → confirm → reflect → review), Memories, MemoryDetail, Ask, Settings
-│       ├── lib/          recorder, wav, transcribe, voiceChecks, memoryAI (on-device understanding + Ask Your Past), store, audioDb,
+│       ├── lib/          recorder, transcribe, voiceChecks, memoryAI (on-device understanding + Ask Your Past), store, audioDb,
 │       │                 pin, backup (encryption), photos, safety (crisis phrases)
 │       └── i18n/         en.json, ta.json
 ├── api/   FastAPI + faster-whisper + httpx  (/api/health, /api/transcribe, /api/analyze, /api/answer)

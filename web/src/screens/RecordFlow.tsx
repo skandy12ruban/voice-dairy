@@ -16,7 +16,7 @@ import { useRecorder } from '../lib/recorder';
 import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
 import { createStreamTranscriber } from '../lib/streamTranscribe';
-import { TranscribeError, transcribeBlob } from '../lib/transcribe';
+import { TranscribeError, fixScript, transcribeBlob } from '../lib/transcribe';
 import { say, stopSpeaking } from '../lib/tts';
 import type { AIResult, Engine, FollowUp, Memory } from '../lib/types';
 import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
@@ -130,7 +130,8 @@ export function RecordFlow() {
     setStep('processing'); setStage(1); setProblem(null);
     try {
       // A fresh recording was transcribed clip by clip while talking; a resumed draft has no clips, so do it whole.
-      const r = tx.current ? await tx.current.finish() : await transcribeBlob(blob, candidates(), getState().settings.speechLang);
+      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, candidates(), getState().settings.speechLang);
+      const r = await fixScript(raw); // one Gemini call for the whole memory, only if English words came out in an Indian script
       setStage(2);
       setText(r.text); setWords(r.words); setDetected(r.detectedLanguage);
       setEngine(r.fallbackReason ? 'fallback' : r.engine);
@@ -162,9 +163,20 @@ export function RecordFlow() {
     navigate('/home');
   }
 
+  // Started as soon as the text is on the confirm screen, so it's ready (or nearly) by the time they say yes.
+  const early = useRef<{ key: string; p: ReturnType<typeof understand> } | null>(null);
+  const understandFor = (s: string) => {
+    const key = `${uiLang}|${getState().settings.speechLang}|${s.trim()}`;
+    if (early.current?.key !== key) early.current = { key, p: understand(s, uiLang, getState().settings.speechLang) };
+    return early.current.p;
+  };
+  useEffect(() => {
+    if (step === 'confirm' && !editing && text.trim()) understandFor(text);
+  }, [step, editing]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function toReflect() {
     setStep('processing'); setStage(2);
-    const { ai: result, questions: qs } = await understand(text, uiLang, getState().settings.speechLang);
+    const { ai: result, questions: qs } = await understandFor(text);
     setAi(result); setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText(''); setFuAudioId(undefined);
     lastAnswered.current = false;
     setStep('reflect');
@@ -206,7 +218,7 @@ export function RecordFlow() {
     }
     if (heard === undefined) return; // cancelled
     if (!heard) { setVoiceMsg(t('type.voiceNothing')); return; }
-    const said = heard.text;
+    const said = (await fixScript({ text: heard.text, words: [], detectedLanguage: settings.speechLang })).text;
     setText((x) => (x.trim() ? `${x.trimEnd()} ${said}` : said));
     setWords([]);
   }
