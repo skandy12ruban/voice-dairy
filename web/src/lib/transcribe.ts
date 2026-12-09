@@ -22,6 +22,7 @@ export async function transcribeBlob(blob: Blob, languages: string[]): Promise<T
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ audio, languages }),
+      signal: AbortSignal.timeout(60_000), // a stalled server shows the retry / type-instead sheet, not an endless spinner
     });
   } catch {
     throw new TranscribeError('network', 'Could not reach the server');

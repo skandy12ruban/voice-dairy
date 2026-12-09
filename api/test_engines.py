@@ -144,3 +144,18 @@ def test_english_words_written_in_latin_for_hindi(monkeypatch):
     assert out["text"] == "आज office में अच्छा दिन meeting।"
     assert out["words"] == [{"w": "meeting।", "p": 0.5}]
     assert "Hindi speech transcript" in seen["system"]
+
+
+def test_wrong_script_is_retried_then_refused(monkeypatch):
+    telugu = {"title": "ఆఫీస్", "emotions": [], "category": None, "people": [], "place": None, "followUps": ["ఏమి?", "ఎవరు?"]}
+    tamil = {**telugu, "title": "ஆபீஸ் நாள்", "followUps": ["என்ன ஆச்சு?", "யார் வந்தாங்க?"]}
+    replies = iter([telugu, tamil])
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: next(replies))
+    assert engines.analyze_gemini("office la nalla day", "ta")["title"] == "ஆபீஸ் நாள்"
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: telugu)
+    import pytest
+    with pytest.raises(ValueError):
+        engines.analyze_gemini("office la nalla day", "ta")
+    # English words inside a Tamil reply, and Hindi/Marathi sharing Devanagari, are fine.
+    assert not engines.wrong_script(["ஆபீஸ் meeting"], "ta") and not engines.wrong_script(["आज office"], "mr")
+    assert engines.wrong_script(["வணக்கம்"], "en")

@@ -37,6 +37,7 @@ export function useRecorder() {
     chunks: [] as Blob[], raf: 0, startedAt: 0, pausedMs: 0, pauseStart: 0,
     peak: 0, rmsSum: 0, rmsN: 0, lastBar: 0,
     auto: null as AutoStop | null, heard: false, lastVoice: 0, floor: 0, floorN: 0, fired: false,
+    gen: 0, // bumped by cleanup, so a start still waiting for mic permission knows it was cancelled
   });
 
   const cleanup = useCallback(() => {
@@ -45,6 +46,7 @@ export function useRecorder() {
     x.stream?.getTracks().forEach((t) => t.stop());
     x.ctx?.close().catch(() => {});
     x.stream = null; x.ctx = null; x.rec = null;
+    x.gen++;
   }, []);
 
   useEffect(() => cleanup, [cleanup]);
@@ -54,14 +56,18 @@ export function useRecorder() {
     stopSpeaking(); // every recording (memory, follow-up, question) starts with the app silent
     markActivity();
     setError(null); setState('requesting');
+    const gen = r.current.gen;
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
+      if (r.current.gen !== gen) return false;
       setState('idle');
       setError((e as DOMException)?.name === 'NotAllowedError' || (e as DOMException)?.name === 'SecurityError' ? 'denied' : 'failed');
       return false;
     }
+    // Cancelled, typed instead, or left the screen while the permission prompt was open: never record unseen.
+    if (r.current.gen !== gen) { stream.getTracks().forEach((t) => t.stop()); return false; }
     const x = r.current;
     Object.assign(x, { stream, chunks: [], peak: 0, rmsSum: 0, rmsN: 0, pausedMs: 0, startedAt: performance.now(), auto: auto ?? null, heard: false, floor: 0, floorN: 0, fired: false });
     const ctx = new AudioContext();
@@ -121,7 +127,7 @@ export function useRecorder() {
   const stop = useCallback((): Promise<RecResult | null> => {
     const x = r.current;
     const rec = x.rec;
-    if (!rec) return Promise.resolve(null);
+    if (!rec) { cleanup(); setState('idle'); return Promise.resolve(null); }
     if (rec.state === 'paused') x.pausedMs += performance.now() - x.pauseStart;
     const durationSec = (performance.now() - x.startedAt - x.pausedMs) / 1000;
     return new Promise((resolve) => {

@@ -109,14 +109,16 @@ cd web && npm install && npm test                          # understanding, date
 docker compose run --rm --no-deps api python -m pytest -q  # API: silence, Wispr fallback, input validation, Gemini prompts
 ```
 
-## Demo script (about 2 minutes)
+## Demo script (about 3 minutes)
 
-1. Open the app. Tap the setup mic and say *"Vanakkam, inniki romba nalla naal"* → "We heard தமிழ்" → choose an app language.
-2. Tap **Start Recording** and say *"Today office la romba nalla day. My team appreciated my presentation."* → Stop.
-3. Check the text (fix any highlighted words) → **Yes, continue**.
-4. See the title, feelings (Happy, Proud), category (Work) and place (office). With no Gemini key the on-device rules show *A Proud Day at Work · Place: Not mentioned*. Answer the follow-up by voice → **Next** → **Save memory**.
-5. The memory appears at the top of the timeline and on today in the calendar. **Refresh the page**: it's still there.
-6. **Ask Your Past** → *"What were my happiest moments this week?"* → tap the result → play the recording.
+**Before the demo:** run `node web/scripts/demo-backup.mjs docs/demo-backup.json` (dates are counted back from today), start the app, finish Welcome once, then Settings → *Restore from backup* → `docs/demo-backup.json`. You get 10 memories in Tamil, Tanglish, Hindi and English, 8 of them pinned around Chennai and Bengaluru. Check `http://localhost:3000/api/tts/health` says `ready`.
+
+1. **Home:** the streak and "memories this week" are filled in. Tap the mic and say *"Today office la romba nalla day. My team appreciated my presentation."* → Stop. (No mic? *Type a memory instead* works the same.)
+2. **Confirm:** unsure words are highlighted. Tap **Yes, continue**.
+3. **Understand:** Gemini writes the title and follow-up questions in everyday Tamil, keeping English words like *presentation*. Skip or answer → **Next** → **Save memory**.
+4. **Memories → Map:** pins for every place. Zoom in on Chennai to separate the pins; tap one to open the memory.
+5. **Hide with a PIN:** open *Lunch with old office friends* → **Hide** → choose a PIN (e.g. 2580) twice. It leaves the timeline; tap the **Hidden** filter and enter the PIN to see it again.
+6. **Ask:** *"What were my happiest moments this week?"* → a spoken answer from saved memories only; tap a result to open it.
 
 ## Known limitations (honest list)
 

@@ -282,6 +282,7 @@
   "set.understanding": "Memory understanding",
   "set.understanding.gemini": "Google Gemini extracts feelings, place and people from your confirmed text.",
   "set.understanding.local": "Gemini key not set. Using on-device rules.",
+  "set.privacy5": "If you allow location, each new memory saves where it was recorded, on this device only. The Map tab loads map images from OpenStreetMap. Hidden memories are never sent to Gemini.",
   "set.privacy4": "When a Gemini key is set, Google Gemini receives the text of a new memory (to write English words in English letters, and to understand it after you confirm), and for Ask Your Past your question plus short excerpts of your saved memories. Audio is never sent to Gemini.",
   "set.startOver": "Start over as a new user",
   "set.startOverTitle": "Start over as a new user?",

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ChevronRight, Keyboard, Mic } from 'lucide-react';
+import { ChevronRight, Keyboard, Mic, Settings as Gear } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
 import { Card, EmotionChip, RecordButton, fmtDuration } from '../components/ui';
@@ -41,7 +41,7 @@ export function Home() {
           <h1 className="m-0 text-[1.625rem] font-bold tracking-tight lg:text-4xl">{greet}{settings.userName && `, ${settings.userName}`}</h1>
         </div>
         <a href="#/settings" aria-label={t('nav.settings')} className="flex size-12 items-center justify-center rounded-full bg-lav text-lg font-bold text-lav-ink no-underline lg:hidden">
-          {(settings.userName || '·').slice(0, 1).toUpperCase()}
+          {settings.userName ? settings.userName.slice(0, 1).toUpperCase() : <Gear size={22} aria-hidden />}
         </a>
       </header>
 

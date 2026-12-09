@@ -1,0 +1,283 @@
+{
+  "memories": [
+    {
+      "id": "demo-1",
+      "createdAt": "2026-12-08T13:30:00.000Z",
+      "memoryDate": "2026-12-08T13:30:00.000Z",
+      "language": "ta",
+      "originalTranscript": "இன்னைக்கு பேரன் கார்த்திக் வீட்டுக்கு வந்தான். நாங்க ரெண்டு பேரும் சேர்ந்து Marina beach போனோம், சுண்டல் சாப்பிட்டோம். ரொம்ப சந்தோஷமா இருந்துச்சு.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "பேரனுடன் Marina beach",
+        "summary": "இன்னைக்கு பேரன் கார்த்திக் வீட்டுக்கு வந்தான். நாங்க ரெண்டு பேரும் சேர்ந்து Marina beach போனோம், சுண்டல் சாப்பிட்டோம். ரொம்ப சந்தோஷமா இருந்துச்சு.",
+        "emotions": [
+          "happy",
+          "grateful"
+        ],
+        "category": "family",
+        "people": [
+          "Karthik"
+        ],
+        "place": "Marina beach"
+      },
+      "favourite": true,
+      "location": {
+        "lat": 13.05,
+        "lon": 80.2824
+      }
+    },
+    {
+      "id": "demo-2",
+      "createdAt": "2026-12-07T03:30:00.000Z",
+      "memoryDate": "2026-12-07T03:30:00.000Z",
+      "language": "ta",
+      "originalTranscript": "Morning walk la Ramesh sir-a paathen. Avar knee operation-ku apram ippo nalla nadakkaraaru. Romba relief-a irundhuchu.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "Walk-la Ramesh sir",
+        "summary": "Morning walk la Ramesh sir-a paathen. Avar knee operation-ku apram ippo nalla nadakkaraaru. Romba relief-a irundhuchu.",
+        "emotions": [
+          "calm",
+          "grateful"
+        ],
+        "category": "friends",
+        "people": [
+          "Ramesh sir"
+        ],
+        "place": "Nageswara Rao park"
+      },
+      "favourite": false,
+      "location": {
+        "lat": 13.0336,
+        "lon": 80.2685
+      }
+    },
+    {
+      "id": "demo-3",
+      "createdAt": "2026-12-06T12:30:00.000Z",
+      "memoryDate": "2026-12-06T12:30:00.000Z",
+      "language": "en",
+      "originalTranscript": "My daughter called from Pune. She got the promotion she was waiting for. I told her Appa would have been so proud.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "A call from Pune",
+        "summary": "My daughter called from Pune. She got the promotion she was waiting for. I told her Appa would have been so proud.",
+        "emotions": [
+          "proud",
+          "nostalgic"
+        ],
+        "category": "family",
+        "people": [
+          "daughter",
+          "Appa"
+        ],
+        "place": null
+      },
+      "favourite": false,
+      "location": {
+        "lat": 13.0418,
+        "lon": 80.2341
+      }
+    },
+    {
+      "id": "demo-4",
+      "createdAt": "2026-12-04T01:30:00.000Z",
+      "memoryDate": "2026-12-04T01:30:00.000Z",
+      "language": "ta",
+      "originalTranscript": "கார்த்திகை தீபம் அன்னைக்கு வீடு முழுக்க விளக்கு ஏத்தினோம். அம்மா சொல்லிக்கொடுத்த மாதிரியே கோலம் போட்டேன்.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "கார்த்திகை தீபம் வீட்டில்",
+        "summary": "கார்த்திகை தீபம் அன்னைக்கு வீடு முழுக்க விளக்கு ஏத்தினோம். அம்மா சொல்லிக்கொடுத்த மாதிரியே கோலம் போட்டேன்.",
+        "emotions": [
+          "happy",
+          "nostalgic"
+        ],
+        "category": "festival",
+        "people": [
+          "Amma"
+        ],
+        "place": "home"
+      },
+      "favourite": true,
+      "location": {
+        "lat": 13.0418,
+        "lon": 80.2341
+      }
+    },
+    {
+      "id": "demo-5",
+      "createdAt": "2026-12-03T05:30:00.000Z",
+      "memoryDate": "2026-12-03T05:30:00.000Z",
+      "language": "hi",
+      "originalTranscript": "आज doctor के पास गया था। Sugar report normal आया। Doctor ने कहा walk जारी रखो।",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "Doctor से अच्छी खबर",
+        "summary": "आज doctor के पास गया था। Sugar report normal आया। Doctor ने कहा walk जारी रखो।",
+        "emotions": [
+          "calm",
+          "happy"
+        ],
+        "category": "health",
+        "people": [
+          "doctor"
+        ],
+        "place": "hospital"
+      },
+      "favourite": false,
+      "location": {
+        "lat": 13.0108,
+        "lon": 80.255
+      }
+    },
+    {
+      "id": "demo-6",
+      "createdAt": "2026-11-30T11:30:00.000Z",
+      "memoryDate": "2026-11-30T11:30:00.000Z",
+      "language": "ta",
+      "originalTranscript": "Kapaleeshwarar temple-ku poyirundhen. Kootam kammiya irundhuchu, amaidhiya saami kumbitten.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "Kapaleeshwarar kovil",
+        "summary": "Kapaleeshwarar temple-ku poyirundhen. Kootam kammiya irundhuchu, amaidhiya saami kumbitten.",
+        "emotions": [
+          "calm"
+        ],
+        "category": "spiritual",
+        "people": [],
+        "place": "Kapaleeshwarar temple"
+      },
+      "favourite": false,
+      "location": {
+        "lat": 13.0339,
+        "lon": 80.2696
+      }
+    },
+    {
+      "id": "demo-7",
+      "createdAt": "2026-11-26T14:30:00.000Z",
+      "memoryDate": "2026-11-26T14:30:00.000Z",
+      "language": "en",
+      "originalTranscript": "Old office friends met for lunch in T. Nagar after twenty years. We laughed about the typewriter days.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "Lunch with old office friends",
+        "summary": "Old office friends met for lunch in T. Nagar after twenty years. We laughed about the typewriter days.",
+        "emotions": [
+          "happy",
+          "nostalgic"
+        ],
+        "category": "friends",
+        "people": [
+          "office friends"
+        ],
+        "place": "T. Nagar"
+      },
+      "favourite": false,
+      "location": {
+        "lat": 13.0418,
+        "lon": 80.2337
+      }
+    },
+    {
+      "id": "demo-8",
+      "createdAt": "2026-11-19T10:30:00.000Z",
+      "memoryDate": "2026-11-19T10:30:00.000Z",
+      "language": "ta",
+      "originalTranscript": "Bus-la Bangalore-ku ponen, thangachi veetukku. Journey konjam tired-a irundhuchu, aana avala paathadhum ellaam marandhu poochu.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "Thangachi veetu payanam",
+        "summary": "Bus-la Bangalore-ku ponen, thangachi veetukku. Journey konjam tired-a irundhuchu, aana avala paathadhum ellaam marandhu poochu.",
+        "emotions": [
+          "tired",
+          "happy"
+        ],
+        "category": "travel",
+        "people": [
+          "thangachi"
+        ],
+        "place": "Bengaluru"
+      },
+      "favourite": false,
+      "location": {
+        "lat": 12.9716,
+        "lon": 77.5946
+      }
+    },
+    {
+      "id": "demo-9",
+      "createdAt": "2026-11-12T04:30:00.000Z",
+      "memoryDate": "2026-11-12T04:30:00.000Z",
+      "language": "en",
+      "originalTranscript": "Power cut the whole morning and the pension office was closed again. Quite a frustrating day.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "A frustrating pension day",
+        "summary": "Power cut the whole morning and the pension office was closed again. Quite a frustrating day.",
+        "emotions": [
+          "frustrated"
+        ],
+        "category": "daily",
+        "people": [],
+        "place": "pension office"
+      },
+      "favourite": false,
+      "status": "archived"
+    },
+    {
+      "id": "demo-10",
+      "createdAt": "2026-10-30T13:30:00.000Z",
+      "memoryDate": "2026-10-30T13:30:00.000Z",
+      "language": "ta",
+      "originalTranscript": "அப்பாவோட பழைய போட்டோ ஆல்பம் எடுத்து பார்த்தேன். கல்யாண போட்டோ பார்த்ததும் கண்ணு கலங்கிடுச்சு.",
+      "transcriptStatus": "confirmed",
+      "engine": "local",
+      "followUps": [],
+      "ai": {
+        "mode": "gemini",
+        "title": "அப்பாவின் பழைய ஆல்பம்",
+        "summary": "அப்பாவோட பழைய போட்டோ ஆல்பம் எடுத்து பார்த்தேன். கல்யாண போட்டோ பார்த்ததும் கண்ணு கலங்கிடுச்சு.",
+        "emotions": [
+          "nostalgic",
+          "sad"
+        ],
+        "category": "family",
+        "people": [
+          "Appa"
+        ],
+        "place": "home"
+      },
+      "favourite": false
+    }
+  ],
+  "exportedAt": "2026-12-09T09:16:47.659Z"
+}

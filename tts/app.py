@@ -19,13 +19,13 @@ from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
 log = logging.getLogger("tts")
-REPO = os.getenv("DHVAANI_REPO", "skandyruban/DhVaani-0.5")
+REPO = os.getenv("DHVAANI_REPO") or "skandyruban/DhVaani-0.5"
 MODEL_DIR = Path("/models/dhvaani")
 CACHE = Path("/models/tts-cache")
 # Reference voice: the Tamil sample shipped in the official repo, transcript verified with Whisper.
 REF_WAV = MODEL_DIR / "samples" / "tamil.wav"
 REF_TEXT = "என் சித்தப்பா தஞ்சையில் இருக்கிறார்."
-STEPS = int(os.getenv("DHVAANI_STEPS", "8"))  # 8 ≈ real time on a laptop CPU; 16 = higher quality, ~2.5x slower
+STEPS = int(os.getenv("DHVAANI_STEPS") or 8)  # 8 ≈ real time on a laptop CPU; 16 = higher quality, ~2.5x slower
 
 app = FastAPI(title="Voice Diary TTS")
 state = {"status": "starting", "error": None}
@@ -52,7 +52,7 @@ def load():
 
         # The other half of the cores; Whisper (api container) uses the first half.
         cpus = os.cpu_count() or 2
-        torch.set_num_threads(int(os.getenv("TTS_THREADS", "0")) or max(1, cpus - cpus // 2))
+        torch.set_num_threads(int(os.getenv("TTS_THREADS") or 0) or max(1, cpus - cpus // 2))
         torch.set_num_interop_threads(1)
         from dhvaani import DhVaani
 

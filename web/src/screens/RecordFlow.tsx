@@ -136,6 +136,7 @@ export function RecordFlow() {
   const applyWords = (w: { w: string; p: number }[]) => { setWords(w); setText(w.map((x) => x.w).join(' ')); setFixIdx(null); };
 
   function startTyped(initial: string, eng: EngineNote) {
+    rec.cancel(); liveRef.current?.stop(); liveRef.current = null; // a mic prompt still open must not start recording behind the typing
     setProblem(null); setText(initial); setWords([]); setEngine(eng); setEditing(true); setStep('confirm');
   }
 

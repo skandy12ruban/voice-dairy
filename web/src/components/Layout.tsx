@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { BookOpen, House, MessageCircle, Mic } from 'lucide-react';
+import { BookOpen, House, MessageCircle, Mic, Settings as Gear } from 'lucide-react';
 import { useT } from '../i18n';
 import { useAppState } from '../lib/store';
 
@@ -13,7 +13,7 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
     { id: 'memories', label: t('nav.memories'), icon: <BookOpen aria-hidden />, href: '/memories' },
     { id: 'ask', label: t('nav.askLong'), icon: <MessageCircle aria-hidden />, href: '/ask' },
   ];
-  const initial = (settings.userName || '·').slice(0, 1).toUpperCase();
+  const initial = settings.userName ? settings.userName.slice(0, 1).toUpperCase() : <Gear size={20} aria-hidden />;
 
   return (
     <div className="min-h-dvh lg:flex">

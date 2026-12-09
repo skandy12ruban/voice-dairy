@@ -99,6 +99,7 @@ export function Settings() {
         <p className="m-0 text-[0.9375rem]">{t('set.privacy2')}</p>
         <p className="m-0 text-[0.9375rem]">{t('set.privacy3')}</p>
         <p className="m-0 text-[0.9375rem]">{t('set.privacy4')}</p>
+        <p className="m-0 text-[0.9375rem]">{t('set.privacy5')}</p>
       </section>
 
       <Card className="flex flex-col gap-2 p-4">

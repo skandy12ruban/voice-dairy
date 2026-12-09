@@ -94,8 +94,8 @@ def local_model():
     from faster_whisper import WhisperModel
 
     # Half the cores: DhVaani (tts container) uses the other half, so neither starves the other.
-    threads = int(os.getenv("WHISPER_THREADS", "0")) or max(1, (os.cpu_count() or 2) // 2)
-    return WhisperModel(os.getenv("WHISPER_MODEL", "small"), device="cpu", compute_type="int8", download_root="/models", cpu_threads=threads)
+    threads = int(os.getenv("WHISPER_THREADS") or 0) or max(1, (os.cpu_count() or 2) // 2)
+    return WhisperModel(os.getenv("WHISPER_MODEL") or "small", device="cpu", compute_type="int8", download_root="/models", cpu_threads=threads)
 
 
 def warm_up():
@@ -169,7 +169,7 @@ LANG_NAMES = {"en": "English", "ta": "Tamil (Tamil script)", "hi": "Hindi (Devan
 # Text is read aloud by an Indic TTS, so it must sound like a native speaker talking, not a translation.
 SPOKEN_STYLE = (
     "Write reply_language the way a native speaker in India talks at home: colloquial, everyday words, in its own "
-    "script, never formal or bookish. Keep a common English word where locals would say it (phone, office, doctor, "
+    "script (even when the input is typed in English letters, like Tanglish), never formal or bookish. Keep a common English word where locals would say it (phone, office, doctor, "
     "bus), but every sentence stays mainly in reply_language; never reply fully or mostly in English unless "
     "reply_language is English."
 )
@@ -203,9 +203,30 @@ def gemini_key() -> str:
     return os.getenv("GEMINI_API_KEY", "").strip()
 
 
+INDIC = re.compile("[\u0900-\u0DFF]")
+
+
+def wrong_script(texts: list, lang: str) -> bool:
+    """True if the reply uses another Indian script than reply_language's (Gemini now and then answers Tamil in Telugu)."""
+    block = SCRIPTS.get(lang)
+    allowed = re.compile(f"[{block[1]}]") if block else None
+    return any(not (allowed and allowed.match(ch)) for t in texts for ch in INDIC.findall(str(t or "")))
+
+
+def gemini_in_script(system: str, user: str, schema: dict, lang: str, texts) -> dict:
+    """gemini_json, retried once if the reply is in the wrong script; still wrong raises, so the app uses its on-device rules."""
+    data = gemini_json(system, user, schema)
+    if wrong_script(texts(data), lang):
+        log.warning("Gemini replied in the wrong script for %s; retrying", lang)
+        data = gemini_json(system, user, schema, budget=3.0)
+        if wrong_script(texts(data), lang):
+            raise ValueError("Gemini reply in the wrong script")
+    return data
+
+
 def analyze_gemini(text: str, ui_lang: str) -> dict:
     user = json.dumps({"reply_language": LANG_NAMES.get(ui_lang, "English"), "memory": text}, ensure_ascii=False)
-    data = gemini_json(ANALYZE_SYSTEM, user, ANALYZE_SCHEMA)
+    data = gemini_in_script(ANALYZE_SYSTEM, user, ANALYZE_SCHEMA, ui_lang, lambda d: [d.get("title"), *(d.get("followUps") or [])])
     place = data.get("place")
     return {
         "mode": "gemini",
@@ -339,6 +360,6 @@ def answer_gemini(question: str, memories: list[dict], ui_lang: str, today: str)
                      for m in memories)
     user = (f"today: {today}\nreply_language: {LANG_NAMES.get(ui_lang, 'English')}\nquestion: {_cell(question)}\n"
             f"memories[{len(memories)}]: id|date|title|feelings|place|text\n{rows}")
-    data = gemini_json(ANSWER_SYSTEM, user, ANSWER_SCHEMA)
+    data = gemini_in_script(ANSWER_SYSTEM, user, ANSWER_SCHEMA, ui_lang, lambda d: [d.get("answer")])
     ids = {m["id"] for m in memories}
     return {"answer": str(data.get("answer") or "")[:800], "memoryIds": [i for i in data.get("memoryIds") or [] if i in ids][:6]}
