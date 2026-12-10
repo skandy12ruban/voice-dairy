@@ -3,7 +3,7 @@ import { Loader2, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page } from '../components/Layout';
 import { Card, Label, toast } from '../components/ui';
-import { confirmed } from '../lib/languages';
+import { CANDIDATES } from '../lib/languages';
 import { answer, textOf } from '../lib/memoryAI';
 import { navigate, useRoute } from '../lib/router';
 import { getState, updateSettings, useAppState } from '../lib/store';
@@ -84,7 +84,7 @@ export function Ask() {
     if (voice.phase === 'listening') return voice.finish();
     if (voice.phase !== 'idle') return;
     try {
-      const heard = await voice.listen(confirmed(settings.speechLang), settings.speechLang, { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
+      const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
       if (heard) ask(heard.text);
       else if (heard === null) toast(t('p.silence'));
     } catch (e) {
