@@ -3,7 +3,7 @@ import { BookOpen, House, MessageCircle, Mic, Settings as Gear } from 'lucide-re
 import { useT } from '../i18n';
 import { useAppState } from '../lib/store';
 
-type Tab = 'home' | 'memories' | 'ask';
+type Tab = 'home' | 'memories' | 'ask' | 'settings';
 
 export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode }) {
   const { t } = useT();
@@ -47,9 +47,10 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
       {/* Mobile bottom nav */}
       <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[88px] items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
         <NavLink active={tab === 'home'} href="/home" icon={items[0].icon} label={t('nav.home')} />
-        <NavLink active={false} fab href="/record?auto=1" icon={<Mic aria-hidden />} label={t('nav.record')} />
         <NavLink active={tab === 'memories'} href="/memories" icon={items[1].icon} label={t('nav.memories')} />
+        <NavLink active={false} fab href="/record?auto=1" icon={<Mic aria-hidden />} label={t('nav.record')} />
         <NavLink active={tab === 'ask'} href="/ask" icon={items[2].icon} label={t('nav.ask')} />
+        <NavLink active={tab === 'settings'} href="/settings" icon={<Gear aria-hidden />} label={t('nav.settings')} />
       </nav>
     </div>
   );
@@ -58,14 +59,17 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
 function NavLink({ active, href, icon, label, fab }: { active: boolean; href: string; icon: ReactNode; label: string; fab?: boolean }) {
   return (
     <a href={`#${href}`} aria-current={active ? 'page' : undefined}
-      className={`flex min-h-14 min-w-0 flex-auto flex-col items-center justify-center gap-1 px-0.5 text-center text-[0.75rem] leading-tight no-underline ${active ? 'font-bold text-primary' : 'font-semibold text-muted'}`}>
+      className={`flex min-h-14 min-w-0 flex-1 basis-0 flex-col items-center justify-center gap-1 px-0.5 text-center text-[0.75rem] leading-tight no-underline ${active ? 'font-bold text-primary' : 'font-semibold text-muted'}`}>
       {fab
         ? <span className="-mt-7 flex size-14 items-center justify-center rounded-full bg-primary text-on-primary shadow-[0_0_0_6px_var(--color-surface)]">{icon}</span>
-        : <span className={`flex h-8 w-14 items-center justify-center rounded-full transition-colors duration-200 ${active ? 'text-primary' : ''}`}>{icon}</span>}
+        : <span className={`flex h-8 w-12 items-center justify-center rounded-full transition-colors duration-200 ${active ? 'bg-lav-soft text-primary' : ''}`}>{icon}</span>}
       {label}
     </a>
   );
 }
+
+/** Page header that stays pinned under the status bar; bleeds to the Page edges so content scrolls under it. */
+export const stickyHeader = 'sticky top-[env(safe-area-inset-top)] z-20 -mx-5 bg-ivory px-5 py-2 sm:-mx-8 sm:px-8';
 
 /** Page container: narrow column on phones, roomy on desktop. */
 export const Page = ({ children, wide, className = '' }: { children: ReactNode; wide?: boolean; className?: string }) => (

@@ -131,11 +131,16 @@ export function MemoryDetail({ id }: { id: string }) {
             className="rounded-xl border-[1.5px] border-line-strong bg-surface px-3 py-2 text-[1.75rem] font-bold text-ink outline-none focus:border-primary" />
         ) : <h1 className="m-0 text-[1.75rem] leading-tight font-bold">{m.ai.title}</h1>}
         <span className="text-base text-muted">{new Date(m.memoryDate).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' })}</span>
+        {editing && (
+          <div className="-mx-1 mt-1 flex gap-2 overflow-x-auto px-1 pb-1">
+            {EMOTIONS.map((e) => (
+              <button key={e} aria-pressed={emotions.includes(e)} onClick={() => setEmotions((x) => x.includes(e) ? x.filter((y) => y !== e) : [...x, e])}
+                className={`inline-flex min-h-11 shrink-0 cursor-pointer items-center rounded-full ${emotions.includes(e) ? '' : 'opacity-40'}`}><EmotionChip emotion={e} /></button>
+            ))}
+          </div>
+        )}
         <div className="mt-1 flex flex-wrap gap-2">
-          {(editing ? EMOTIONS : m.ai.emotions).map((e) => editing ? (
-            <button key={e} aria-pressed={emotions.includes(e)} onClick={() => setEmotions((x) => x.includes(e) ? x.filter((y) => y !== e) : [...x, e])}
-              className={`inline-flex min-h-11 cursor-pointer items-center rounded-full ${emotions.includes(e) ? '' : 'opacity-40'}`}><EmotionChip emotion={e} /></button>
-          ) : <EmotionChip key={e} emotion={e} />)}
+          {!editing && m.ai.emotions.map((e) => <EmotionChip key={e} emotion={e} />)}
           {m.ai.category && <Chip>{t(`cat.${m.ai.category}` as Key)}</Chip>}
           {m.ai.people.map((p) => <Chip key={p} tone="lav"><UserRound size={14} aria-hidden />{p}</Chip>)}
           {m.status && <Chip tone="sand" dashed>{m.status === 'hidden' ? <EyeOff size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{t(`detail.${m.status}Note`)}</Chip>}

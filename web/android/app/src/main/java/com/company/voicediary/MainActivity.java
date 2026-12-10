@@ -14,6 +14,9 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
+        // App-local plugins must be registered before super.onCreate.
+        registerPlugin(OfflineSpeech.class);
+        registerPlugin(DeviceVoice.class);
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
         // Capacitor's chrome client keeps ONE pending permission callback for the whole web view, even for permissions

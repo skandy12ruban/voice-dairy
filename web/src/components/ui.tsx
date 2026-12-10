@@ -133,7 +133,7 @@ export function Sheet({ open, onClose, children, label }: { open: boolean; onClo
   return (
     <div className="fade-in fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
       <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}
-        className="fade-up w-full max-w-md rounded-t-[28px] bg-surface p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:rounded-[28px] max-h-[90vh] overflow-y-auto">
+        className="sheet-up w-full max-w-md rounded-t-[28px] bg-surface p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:rounded-[28px] max-h-[90vh] overflow-y-auto">
         {children}
       </div>
     </div>

@@ -1,0 +1,12 @@
+import { describe, expect, it } from 'vitest';
+import { inCrisis } from './safety';
+describe('inCrisis', () => {
+    it('catches self-harm phrases in English, Hindi, Tamil and Tanglish', () => {
+        for (const s of ["I don't want to live anymore", 'Sometimes I think about suicide', 'अब मैं जीना नहीं चाहता', 'எனக்கு சாகணும் போல இருக்கு', 'romba kashtam, saaganum pola irukku'])
+            expect(inCrisis(s), s).toBe(true);
+    });
+    it('leaves ordinary sad or figurative memories alone', () => {
+        for (const s of ['I miss my husband, it is one year since he died', 'I am dying to see my grandson', 'The traffic was killing me', 'Amma veetla saapitom', null])
+            expect(inCrisis(s), String(s)).toBe(false);
+    });
+});

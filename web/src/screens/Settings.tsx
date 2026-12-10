@@ -1,9 +1,8 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, KeyRound, ShieldCheck } from 'lucide-react';
+import { KeyRound, ShieldCheck } from 'lucide-react';
 import { type Key, useT } from '../i18n';
-import { Button, Card, ConfirmSheet, IconButton, Label, toast } from '../components/ui';
+import { Button, Card, ConfirmSheet, Label, toast } from '../components/ui';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
-import { navigate } from '../lib/router';
 import { deleteAll, startOver, updateSettings, useAppState } from '../lib/store';
 import { decrypt, encrypt, isEncrypted, restore, snapshot } from '../lib/backup';
 import { hasPin, useUnlocked } from '../lib/pin';
@@ -50,11 +49,8 @@ export function Settings() {
   const rated = settings.helpfulYes + settings.helpfulNo;
 
   return (
-    <div className="fade-in mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-10 pb-10 sm:px-8">
-      <div className="flex items-center gap-3">
-        <IconButton label={t('c.back')} onClick={() => navigate('/home')}><ChevronLeft aria-hidden /></IconButton>
-        <h1 className="m-0 min-w-0 text-[1.25rem] font-bold sm:text-[1.625rem]">{t('set.title')}</h1>
-      </div>
+    <div className="fade-in mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-12 pb-10 sm:px-8 lg:pt-10">
+      <h1 className="m-0 min-w-0 text-[1.75rem] font-bold sm:text-[2rem]">{t('set.title')}</h1>
 
       <Card className="flex flex-col gap-3 p-4">
         <label className="flex flex-col gap-2"><Label>{t('set.name')}</Label>

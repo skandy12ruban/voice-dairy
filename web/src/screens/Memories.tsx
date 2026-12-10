@@ -1,7 +1,7 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
 import { type Key, useT } from '../i18n';
-import { Page } from '../components/Layout';
+import { Page, stickyHeader } from '../components/Layout';
 import { EmotionChip, Label } from '../components/ui';
 import { MemoryThumb } from '../components/Photos';
 import { EMOTIONS, searchText, textOf } from '../lib/memoryAI';
@@ -126,12 +126,14 @@ export function Memories() {
 
   return (
     <Page wide>
-      <h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('mem.title')}</h1>
+      <header className={stickyHeader}><h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('mem.title')}</h1></header>
       {/* Wide screens show timeline and calendar side by side, so only Timeline and Map tabs there. */}
-      <div className="grid grid-cols-3 rounded-2xl bg-sand p-1 lg:max-w-sm lg:grid-cols-2" role="tablist">
+      <div className="relative grid grid-cols-3 rounded-2xl bg-sand p-1 lg:max-w-sm lg:grid-cols-2" role="tablist">
+        <span aria-hidden className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-surface shadow-sm transition-transform duration-300 ease-(--ease) lg:hidden"
+          style={{ transform: `translateX(${['timeline', 'calendar', 'map'].indexOf(tab) * 100}%)` }} />
         {(['timeline', 'calendar', 'map'] as const).map((id) => (
           <button key={id} role="tab" aria-selected={tab === id || (id === 'timeline' && tab === 'calendar')} onClick={() => setTab(id)}
-            className={`min-h-12 rounded-xl text-base cursor-pointer ${id === 'calendar' ? 'lg:hidden' : ''} ${tab === id ? 'bg-surface font-bold text-ink shadow-sm' : 'font-semibold text-muted'} ${id === 'timeline' && tab === 'calendar' ? 'lg:bg-surface lg:font-bold lg:text-ink lg:shadow-sm' : ''}`}>{t(`mem.${id}` as Key)}</button>
+            className={`relative min-h-12 rounded-xl text-base cursor-pointer transition-colors ${id === 'calendar' ? 'lg:hidden' : ''} ${tab === id ? 'font-bold text-ink lg:bg-surface lg:shadow-sm' : 'font-semibold text-muted'} ${id === 'timeline' && tab === 'calendar' ? 'lg:bg-surface lg:font-bold lg:text-ink lg:shadow-sm' : ''}`}>{t(`mem.${id}` as Key)}</button>
         ))}
       </div>
       {tab === 'map' ? (
@@ -185,7 +187,7 @@ function Row({ m, highlight, needle = '' }: { m: Memory; highlight?: boolean; ne
   const d = new Date(m.memoryDate);
   return (
     <a href={`#/memory/${m.id}`}
-      className={`flex gap-4 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft press ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
+      className={`flex gap-4 rounded-[20px] bg-surface p-4 text-ink no-underline hover:bg-soft press lift ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
       <span className="hidden w-14 shrink-0 flex-col items-center pt-0.5 sm:flex">
         <span className="text-[0.8125rem] font-bold uppercase text-muted">{d.toLocaleDateString(locale, { weekday: 'short' })}</span>
         <span className="text-2xl font-bold">{d.getDate()}</span>

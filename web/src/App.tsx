@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { Mic } from 'lucide-react';
 import { type Key, translate, useT } from './i18n';
 import { Layout } from './components/Layout';
@@ -43,6 +44,8 @@ export default function App() {
   useEffect(() => {
     const root = document.documentElement;
     root.dataset.theme = settings.theme;
+    // Status/nav bar icons follow the app's theme, not the phone's: dark icons on the light theme, light on dark.
+    SystemBars.setStyle({ style: settings.theme === 'dark' ? SystemBarsStyle.Dark : SystemBarsStyle.Light }).catch(() => {});
     root.dataset.size = settings.textSize;
     root.lang = lang;
   }, [settings.theme, settings.textSize, lang]);
@@ -53,7 +56,7 @@ export default function App() {
   let content;
   if (page === 'record') content = <RecordFlow key={window.location.hash} />;
   else if (page === 'memory' && id) content = <MemoryDetail id={id} />;
-  else if (page === 'settings') content = <Settings />;
+  else if (page === 'settings') content = <Layout tab="settings"><Settings /></Layout>;
   else if (page === 'memories') content = <Layout tab="memories"><Memories /></Layout>;
   else if (page === 'ask') content = <Layout tab="ask"><Ask /></Layout>;
   else content = <Layout tab="home"><Home /></Layout>;

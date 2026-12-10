@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { AudioLines, Check, ChevronLeft, Info, Keyboard, Loader2, Mic, MicOff, Pause, Pencil, Play, RotateCcw, SkipForward, Sparkles, Square, UserRound, VolumeX, WifiOff, X } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
@@ -56,7 +56,9 @@ export function RecordFlow() {
   const [fuAudioId, setFuAudioId] = useState<string | undefined>();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const liveRef = useRef<{ stop: () => string } | null>(null);
+  const liveRef = useRef<{ stop: () => Promise<string> } | null>(null);
+  // What the phone/browser recognizer heard for the latest recording; used when the speech server can't be reached.
+  const heardRef = useRef<Promise<string>>(Promise.resolve(''));
   const locRef = useRef<Memory['location']>(undefined);
   const started = useRef(false);
   const voice = useListen();
@@ -112,9 +114,10 @@ export function RecordFlow() {
 
   async function onStop() {
     const res = await rec.stop();
-    const lf = liveRef.current?.stop() ?? '';
+    // Not awaited: the recognizer's last words arrive while the recording is being transcribed.
+    heardRef.current = liveRef.current?.stop() ?? Promise.resolve('');
     liveRef.current = null;
-    setLiveFinal(lf);
+    heardRef.current.then(setLiveFinal);
     if (!res) return;
     const id = newId();
     setStep('processing'); setStage(0);
@@ -140,7 +143,14 @@ export function RecordFlow() {
       if (p) setProblem(p);
       else { setEditing(false); setStep('confirm'); }
     } catch (e) {
-      setProblem(e instanceof TranscribeError && e.kind === 'audio' ? 'audio' : 'network');
+      const audioProblem = e instanceof TranscribeError && e.kind === 'audio';
+      // Offline: use what the device's recognizer heard rather than ask the person to type it all again.
+      const heard = audioProblem ? '' : await heardRef.current;
+      if (heard) {
+        setText(heard); setWords([]); setEngine('browser'); setProblem(null); setEditing(false); setStep('confirm');
+        return;
+      }
+      setProblem(audioProblem ? 'audio' : 'network');
     }
   }
 
@@ -303,6 +313,14 @@ export function RecordFlow() {
 
   const unsure = words.filter((w) => w.p < UNSURE_P).length;
 
+  // The record step's lavender wash starts at the very top, so the status bar strip takes its colour.
+  useEffect(() => {
+    if (step !== 'record') return;
+    const root = document.documentElement.style;
+    root.setProperty('--status-bg', 'var(--color-lav-soft)');
+    return () => { root.removeProperty('--status-bg'); };
+  }, [step]);
+
   return (
     <div key={step} className="fade-in mx-auto flex min-h-(--app-h) w-full max-w-[640px] flex-col gap-5 px-5 pt-10 pb-8 sm:px-8">
       {step === 'record' && (
@@ -358,11 +376,15 @@ export function RecordFlow() {
 
       {step === 'processing' && (
         <div className="flex flex-1 flex-col items-center justify-center gap-6" aria-live="polite">
-          <Loader2 size={48} className="animate-spin text-primary" aria-hidden />
+          <span className="relative inline-flex size-24" aria-hidden>
+            <span className="pulse-ring absolute inset-0 rounded-full bg-primary/30" />
+            <span className="breathe relative inline-flex size-full items-center justify-center rounded-full bg-primary text-on-primary shadow-[0_0_0_10px_var(--color-lav-soft)]"><Sparkles size={40} /></span>
+          </span>
           <ol className="m-0 flex list-none flex-col gap-3 p-0">
             {(['rec.saving', 'rec.transcribing', 'rec.understanding'] as Key[]).map((k, i) => (
-              <li key={k} className={`flex items-center gap-3 text-lg ${i <= stage ? 'font-semibold text-ink' : 'text-muted'}`}>
-                {i < stage ? <Check size={22} className="text-sage-ink" aria-hidden /> : <span className="size-[22px]" />}{t(k)}
+              <li key={k} className={`flex items-center gap-3 text-lg transition-colors duration-300 ${i <= stage ? 'font-semibold text-ink' : 'text-muted'}`}>
+                {i < stage ? <Check size={22} className="pop text-sage-ink" aria-hidden />
+                  : i === stage ? <Loader2 size={22} className="animate-spin text-primary" aria-hidden /> : <span className="size-[22px]" />}{t(k)}
               </li>
             ))}
           </ol>
@@ -418,12 +440,12 @@ export function RecordFlow() {
         <>
           {header(3, () => setStep('confirm'), <Chip tone="sand"><Sparkles size={14} aria-hidden />{ai.mode === 'gemini' ? t('reflect.gemini') : t('reflect.onDevice')}</Chip>)}
           {inCrisis(text) && <SupportCard />}
-          <Card className="flex flex-col gap-3 p-5">
+          <Card className="ai-glow rise flex flex-col gap-3 p-5">
             <Label>{t('reflect.understood')}</Label>
             <input value={ai.title} onChange={(e) => setAi({ ...ai, title: e.target.value })} aria-label={t('reflect.titleLabel')}
-              className="rounded-xl border-[1.5px] border-transparent bg-transparent px-1 text-[1.375rem] font-bold text-ink outline-none hover:border-line focus:border-primary" />
-            <p className="m-0 text-base text-body">{summarize(text)}</p>
-            <div className="flex flex-wrap gap-2">
+              className="rise rounded-xl border-[1.5px] border-transparent bg-transparent px-1 text-[1.375rem] font-bold text-ink outline-none hover:border-line focus:border-primary" style={{ '--d': '120ms' } as CSSProperties} />
+            <p className="rise m-0 text-base text-body" style={{ '--d': '200ms' } as CSSProperties}>{summarize(text)}</p>
+            <div className="rise-kids flex flex-wrap gap-2" style={{ '--d': '280ms' } as CSSProperties}>
               {(showAllEmotions ? EMOTIONS : ai.emotions).map((e) => (
                 <button key={e} aria-pressed={ai.emotions.includes(e)} onClick={() => setAi({ ...ai, emotions: ai.emotions.includes(e) ? ai.emotions.filter((x) => x !== e) : [...ai.emotions, e] })}
                   className={`cursor-pointer rounded-full ${ai.emotions.includes(e) ? '' : 'opacity-50'}`}><EmotionChip emotion={e} /></button>
@@ -432,7 +454,7 @@ export function RecordFlow() {
                 {showAllEmotions ? t('c.done') : ai.emotions.length ? `${t('c.edit')} ${t('reflect.emotions').toLowerCase()}` : `${t('reflect.emotions')}: ${t('c.notMentioned')}`}
               </button>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="rise-kids flex flex-wrap items-center gap-2" style={{ '--d': '420ms' } as CSSProperties}>
               <select value={ai.category ?? ''} onChange={(e) => setAi({ ...ai, category: e.target.value || null })} aria-label={t('reflect.category')}
                 className="h-9 rounded-full border-0 bg-blue px-3.5 text-[0.9375rem] font-semibold text-blue-ink cursor-pointer">
                 <option value="">{t('reflect.category')}: {t('c.notMentioned')}</option>

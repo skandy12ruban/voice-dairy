@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="splash_background">#F7F4FF</color> <!-- the page colour (ivory), so the splash hands over to the page without a flash -->
+</resources>

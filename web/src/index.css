@@ -124,7 +124,7 @@ html[data-size="xl"] { font-size: 109.375%; }
 :root { --app-h: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom)); }
 #root { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 /* Content scrolling up under a transparent status bar would sit behind the clock: cover it. Under sheets (z-40). */
-#root::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 35; height: env(safe-area-inset-top); background: var(--color-ivory); pointer-events: none; }
+#root::before { content: ""; position: fixed; inset: 0 0 auto; z-index: 35; height: env(safe-area-inset-top); background: var(--status-bg, var(--color-ivory)); pointer-events: none; }
 
 body {
   margin: 0;
@@ -141,25 +141,58 @@ body {
 /* Unlayered, so it wins over the font-bold utility on every page title. */
 h1 { font-weight: 800; letter-spacing: -0.02em; }
 
-:focus-visible { outline: 3px solid var(--color-primary); outline-offset: 2px; }
+/* Text fields show focus with their own border, so skip the ring on them. */
+:focus-visible:not(input, textarea) { outline: 3px solid var(--color-primary); outline-offset: 2px; }
 
 @keyframes pulse-ring { 0% { transform: scale(0.9); opacity: 0.7; } 100% { transform: scale(1.35); opacity: 0; } }
 .pulse-ring { animation: pulse-ring 1.6s ease-out infinite; }
+/* One easing for the whole app: fast start, soft landing. Only transform/opacity animate, so it stays on the GPU. */
+:root { --ease: cubic-bezier(0.22, 1, 0.36, 1); }
 @keyframes fade-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-.fade-up { animation: fade-up 0.25s ease-out both; }
+.fade-up { animation: fade-up 0.25s var(--ease) both; }
+@keyframes sheet-up { from { opacity: 0; transform: translateY(48px); } to { opacity: 1; transform: none; } }
+.sheet-up { animation: sheet-up 0.38s var(--ease) both; }
+
+/* AI result reveal: each piece rises in after the one before (set --d for its delay). */
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+.rise { animation: rise 0.42s var(--ease) both; animation-delay: var(--d, 0ms); }
+.rise-kids > * { animation: rise 0.36s var(--ease) both; animation-delay: calc(var(--d, 0ms) + var(--i, 0) * 50ms); }
+.rise-kids > :nth-child(2) { --i: 1; } .rise-kids > :nth-child(3) { --i: 2; } .rise-kids > :nth-child(4) { --i: 3; }
+.rise-kids > :nth-child(5) { --i: 4; } .rise-kids > :nth-child(n+6) { --i: 5; }
+/* One soft lavender bloom as the result card lands; it clears fully so the card ends clean. */
+.ai-glow { position: relative; }
+.ai-glow::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 32px; background: radial-gradient(closest-side, var(--color-lav), transparent); filter: blur(18px); animation: glow 1.6s var(--ease) both; }
+@keyframes glow { 0% { opacity: 0; transform: scale(0.9); } 35% { opacity: 1; } 100% { opacity: 0; transform: none; } }
+
+/* Calm "thinking" orb while a memory is saved and understood. */
+@keyframes breathe { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+.breathe { animation: breathe 2.4s ease-in-out infinite; }
+@keyframes pop { from { opacity: 0; transform: scale(0.4); } to { opacity: 1; transform: none; } }
+.pop { animation: pop 0.3s var(--ease) both; }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
-.fade-in { animation: fade-in 0.2s ease-out both; }
+/* backwards, not both: a finished fade must let go, or the screen stays a stacking context and sheets can't cover the status bar. */
+.fade-in { animation: fade-in 0.2s ease-out backwards; }
 /* list items rise in one after another */
-.stagger > * { animation: fade-up 0.3s ease-out both; }
+.stagger > * { animation: fade-up 0.3s var(--ease) both; }
 .stagger > :nth-child(2) { animation-delay: 40ms; }
 .stagger > :nth-child(3) { animation-delay: 80ms; }
 .stagger > :nth-child(4) { animation-delay: 120ms; }
 .stagger > :nth-child(5) { animation-delay: 160ms; }
 .stagger > :nth-child(n+6) { animation-delay: 200ms; }
 /* tactile press feedback for anything tappable */
-.press { transition: transform 0.12s ease, background-color 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s; }
+.press { transition: transform 0.18s var(--ease), background-color 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s; }
 .press:active:not(:disabled) { transform: scale(0.97); }
+/* Cards lift a touch under a mouse; touch screens skip it so a tap never leaves a card raised. */
+@media (hover: hover) { .lift:hover { transform: translateY(-2px); } }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Leaflet sets z-index 400-1000 on its panes; keep them inside the map so they never cover the nav bar or sheets. */
+.leaflet-container { isolation: isolate; }
+/* OpenStreetMap has no dark tiles: invert them in dark mode (hue-rotate keeps water blue, parks green). */
+:root[data-theme="dark"] .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.9) contrast(0.9); }
+:root[data-theme="dark"] .leaflet-container { background: var(--color-ivory); }
+:root[data-theme="dark"] .leaflet-bar a { background: var(--color-surface); color: var(--color-ink); border-color: var(--color-line); }
+:root[data-theme="dark"] .leaflet-control-attribution { background: color-mix(in srgb, var(--color-surface) 80%, transparent); color: var(--color-muted); }
