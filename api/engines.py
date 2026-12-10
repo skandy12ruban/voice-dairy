@@ -225,9 +225,7 @@ def native_script(text: str, lang: str) -> str:
 
 def transcribe_local(samples: np.ndarray, candidates: list[str], prefer: str | None = None, context: str | None = None) -> dict:
     model = local_model()
-    if len(candidates) == 1:
-        lang, prob = candidates[0], None  # the person confirmed their language: nothing to detect, skip that encoder pass
-    elif prefer in candidates and samples.size < SHORT_CLIP_S * 16000:
+    if prefer in candidates and samples.size < SHORT_CLIP_S * 16000:
         lang, prob = prefer, None  # too short to trust a guess: skip the detection pass (a full encoder run) entirely
     else:
         _, _, all_probs = model.detect_language(samples)

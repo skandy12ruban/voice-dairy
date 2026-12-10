@@ -17,7 +17,7 @@ export const langInfo = (code: string | null | undefined): LangInfo =>
 /** Languages the app interface ships translated into. */
 export const UI_LANGS = ['en', 'ta', 'hi', 'kn', 'te'];
 
-/** Once the person's language is confirmed (Welcome), only it is sent to the speech engine: the server then skips
- *  language detection, and noisy speech can't be misheard as another language. English words mixed in are moved to
- *  English letters once per memory by /api/fix-script. Only Welcome's detection offers every language. */
-export const confirmed = (speechLang: string): string[] => [speechLang];
+/** Candidates sent to the speech engine: every supported language, detected again for each clip, so someone who
+ *  switches or mixes languages mid-memory is still understood. Their confirmed language is passed separately as the
+ *  `prefer` hint, which wins whenever detection is unsure (see pick_language in api/engines.py). */
+export const CANDIDATES: string[] = LANGUAGES.map((l) => l.code);
