@@ -269,6 +269,19 @@ def test_unsure_clip_keeps_the_recordings_language_but_a_confident_switch_wins()
     assert engines.pick_language([("kn", 0.3)], ("kn", 0.3), "ta")[0] == "kn"    # preferred language not offered: ignore
 
 
+def test_one_confirmed_language_is_used_without_detecting(monkeypatch):
+    class M:
+        def detect_language(self, x): raise AssertionError("must not detect")
+        def transcribe(self, x, language, **k):
+            seen.append(language)
+            return iter(()), None
+
+    seen = []
+    monkeypatch.setattr(engines, "local_model", lambda: M())
+    engines.transcribe_local(np.full(16000 * 8, 0.1, np.float32), ["ta"])
+    assert seen == ["ta"]
+
+
 def test_prefer_must_be_a_two_letter_code():
     assert client.post("/api/transcribe", json={"audio": b64(np.zeros(160)), "prefer": "TAMIL"}).status_code == 422
 

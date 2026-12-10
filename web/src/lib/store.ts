@@ -2,13 +2,19 @@
 import { useSyncExternalStore } from 'react';
 import { clearAudio, deleteAudio } from './audioDb';
 import type { Draft, Memory, Settings } from './types';
+import { LANGUAGES, UI_LANGS } from './languages';
 
 type State = { memories: Memory[]; settings: Settings; draft: Draft | null };
 
 const KEY = 'voice-diary:v1';
 
+// A new install starts in the phone's language when the app has it, so the first screen isn't all English.
+const phoneLang = typeof navigator === 'undefined' ? 'en' : navigator.language.slice(0, 2).toLowerCase();
+
 const DEFAULT_SETTINGS: Settings = {
-  onboarded: false, speechLang: 'en', appLang: 'en', textSize: 'md', theme: 'light', readAloud: true, handsFree: false,
+  onboarded: false,
+  speechLang: LANGUAGES.some((l) => l.code === phoneLang) ? phoneLang : 'en',
+  appLang: UI_LANGS.includes(phoneLang) ? phoneLang : 'en', textSize: 'md', theme: 'light', readAloud: true, handsFree: false,
   userName: '', asked: 0, helpfulYes: 0, helpfulNo: 0,
 };
 
