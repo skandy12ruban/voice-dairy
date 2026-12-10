@@ -17,6 +17,7 @@ export const langInfo = (code: string | null | undefined): LangInfo =>
 /** Languages the app interface ships translated into. */
 export const UI_LANGS = ['en', 'ta', 'hi', 'kn', 'te'];
 
-/** Candidates sent to the speech engine: every supported language, so whatever the person speaks is detected.
- *  Their chosen language is passed separately as the `prefer` hint (see createStreamTranscriber), not as a restriction. */
-export const CANDIDATES: string[] = LANGUAGES.map((l) => l.code);
+/** Once the person's language is confirmed (Welcome), only it is sent to the speech engine: the server then skips
+ *  language detection, and noisy speech can't be misheard as another language. English words mixed in are moved to
+ *  English letters once per memory by /api/fix-script. Only Welcome's detection offers every language. */
+export const confirmed = (speechLang: string): string[] => [speechLang];

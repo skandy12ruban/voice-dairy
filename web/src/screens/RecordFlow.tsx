@@ -7,7 +7,7 @@ import { understand } from '../lib/analyze';
 import { intentOf } from '../lib/intents';
 import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
-import { CANDIDATES } from '../lib/languages';
+import { confirmed } from '../lib/languages';
 import { type Live, startLiveSpeech } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
@@ -92,7 +92,7 @@ export function RecordFlow() {
 
   async function onStart() {
     setLive(''); setPartial('');
-    const stream = createStreamTranscriber(CANDIDATES, setPartial, getState().settings.speechLang);
+    const stream = createStreamTranscriber(confirmed(getState().settings.speechLang), setPartial, getState().settings.speechLang);
     tx.current = stream;
     // Default: a pause to think must not end the memory, so only a full minute of silence stops it. Hands-free (opt-in)
     // stops ~3 s after the person finishes. maxMs only guards a mic left on.
@@ -131,7 +131,7 @@ export function RecordFlow() {
     setStep('processing'); setStage(1); setProblem(null);
     try {
       // A fresh recording was transcribed clip by clip while talking; a resumed draft has no clips, so do it whole.
-      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, CANDIDATES, getState().settings.speechLang);
+      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, confirmed(getState().settings.speechLang), getState().settings.speechLang);
       const r = await fixScript(raw); // one Gemini call for the whole memory, only if English words came out in an Indian script
       setStage(2);
       setText(r.text); setWords(r.words); setDetected(r.detectedLanguage);
@@ -205,7 +205,7 @@ export function RecordFlow() {
   // ---------- hands-free conversation ----------
   async function askConfirm() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    const heard = await voice.listen(confirmed(settings.speechLang), settings.speechLang).catch(() => null);
     if (heard === undefined) return; // cancelled
     const intent = intentOf(heard?.text, ['yes', 'no', 'again', 'edit']);
     if (intent === 'yes') toReflect();
@@ -219,7 +219,7 @@ export function RecordFlow() {
     setVoiceMsg(null);
     let heard;
     try {
-      heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
+      heard = await voice.listen(confirmed(settings.speechLang), settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
     } catch (e) {
       setVoiceMsg(t(e instanceof TranscribeError ? 'type.voiceOffline' : 'type.voiceNoMic'));
       return;
@@ -233,7 +233,7 @@ export function RecordFlow() {
 
   async function askFollowUp() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
+    const heard = await voice.listen(confirmed(settings.speechLang), settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
     if (heard === undefined) return;
     if (!heard || (heard.text.split(/\s+/).length <= 3 && intentOf(heard.text, ['skip', 'no']))) { nextQuestion(true); return; }
     const id = newId();
@@ -243,7 +243,7 @@ export function RecordFlow() {
 
   async function askSave() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    const heard = await voice.listen(confirmed(settings.speechLang), settings.speechLang).catch(() => null);
     if (heard === undefined) return;
     const intent = intentOf(heard?.text, ['yes', 'no', 'edit']);
     if (intent === 'yes') save();
