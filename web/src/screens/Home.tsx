@@ -1,13 +1,12 @@
-import { useState } from 'react';
-import { ChevronRight, Keyboard, Mic, Settings as Gear, Sparkles } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronRight, Mic, Sparkles } from 'lucide-react';
 import { type Key, useT } from '../i18n';
-import { Page } from '../components/Layout';
+import { Page, stickyHeader } from '../components/Layout';
 import { MemoryThumb } from '../components/Photos';
 import { Card, EmotionChip, RecordButton, emotionTone, fmtDuration } from '../components/ui';
 import { textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { useAppState } from '../lib/store';
-import { say } from '../lib/tts';
 import type { Memory } from '../lib/types';
 
 const PROMPTS = 8;
@@ -21,10 +20,21 @@ export function streakDays(memories: Memory[], now = new Date()): number {
   return n;
 }
 
+/** Its own component so the 6-second tick re-renders this line, not the whole Home screen. */
+function RotatingPrompt() {
+  const { t } = useT();
+  const [prompt, setPrompt] = useState(() => new Date().getDate() % PROMPTS);
+  useEffect(() => {
+    const id = setInterval(() => setPrompt((n) => (n + 1) % PROMPTS), 6000);
+    return () => clearInterval(id);
+  }, []);
+  // No aria-live: a screen reader shouldn't announce every rotation.
+  return <span key={prompt} className="fade-in flex min-h-[2.75em] items-center text-lg leading-snug text-body">{t(`prompt.${prompt}` as Key)}</span>;
+}
+
 export function Home() {
   const { t, locale } = useT();
   const { memories, settings } = useAppState();
-  const [prompt, setPrompt] = useState(() => new Date().getDate() % PROMPTS);
   const hour = new Date().getHours();
   const greet = t(hour < 12 ? 'home.morning' : hour < 17 ? 'home.afternoon' : 'home.evening');
   const weekAgo = Date.now() - 7 * 864e5;
@@ -32,46 +42,29 @@ export function Home() {
   const thisWeek = shown.filter((m) => +new Date(m.memoryDate) > weekAgo).length;
   const streak = streakDays(memories); // archived/hidden days were still recorded
   const recent = shown.slice(0, 3);
-  const promptText = t(`prompt.${prompt}` as Key);
 
   return (
     <Page wide>
-      <header className="flex items-center justify-between gap-4">
+      <header className={stickyHeader}>
         <div>
           <span className="text-[0.9375rem] text-muted">{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
           <h1 className="m-0 text-[1.625rem] font-bold tracking-tight lg:text-4xl">{greet}{settings.userName && `, ${settings.userName}`}</h1>
         </div>
-        <a href="#/settings" aria-label={t('nav.settings')} className="flex size-12 shrink-0 items-center justify-center rounded-full bg-lav text-lg font-bold text-lav-ink no-underline lg:hidden">
-          {settings.userName ? settings.userName.slice(0, 1).toUpperCase() : <Gear size={22} aria-hidden />}
-        </a>
       </header>
 
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-5">
-          <Card className="flex flex-col gap-2 p-5 lg:p-6">
-            <span className="flex items-center gap-1.5 text-[0.8125rem] font-bold uppercase tracking-[0.06em] text-primary"><Sparkles size={14} aria-hidden />{t('home.todaysPrompt')}</span>
-            <span className="text-xl leading-snug font-bold">{promptText}</span>
-            <div className="mt-2 flex flex-wrap gap-2.5">
-              <button onClick={() => navigate(`/record?auto=1&prompt=${prompt}`)} className="press flex min-h-11 items-center gap-1.5 rounded-full bg-primary px-4 py-1.5 text-left text-[0.9375rem] font-bold text-on-primary cursor-pointer">
-                <Mic size={16} aria-hidden />{t('home.answerByVoice')}
-              </button>
-              <button onClick={() => { const n = (prompt + 1) % PROMPTS; setPrompt(n); say(t(`prompt.${n}` as Key)); }}
-                className="press h-11 rounded-full border-[1.5px] border-line-strong bg-surface px-4 text-[0.9375rem] font-bold text-ink cursor-pointer">{t('home.newPrompt')}</button>
+          {/* One way in: the mic. Today's prompt sits above it as an idea, not a second button. */}
+          <Card className="flex flex-col items-center gap-3 p-6 text-center lg:p-8">
+            <div className="flex w-full flex-col items-center gap-1.5 pb-2">
+              <span className="flex items-center gap-1.5 text-base font-semibold text-primary"><Sparkles size={16} aria-hidden />{t('home.needIdea')}</span>
+              <RotatingPrompt />
             </div>
+            {/* Mic last, so it sits low in the thumb's reach. */}
+            <div className="pt-3"><RecordButton size={128} label={t('home.tapToRecord')} onClick={() => navigate('/record?auto=1')} /></div>
+            <span className="pt-3 text-lg font-bold">{t('home.tapToRecord')}</span>
+            {memories.length === 0 && <span className="text-base text-muted">{t('home.firstTime')}</span>}
           </Card>
-
-          {/* Phones: the mic stands on its own under the prompt. Wide screens: a card beside its text. */}
-          <section className="flex flex-col items-center gap-3 pt-2 text-center lg:flex-row lg:gap-8 lg:rounded-[24px] lg:border lg:border-line lg:bg-surface lg:p-8 lg:text-left">
-            <RecordButton size={128} label={t('home.tapToRecord')} onClick={() => navigate('/record?auto=1')} />
-            <div className="flex flex-col items-center gap-1.5 pt-3 lg:items-start lg:pt-0">
-              <span className="hidden text-2xl font-bold lg:block">{t('home.prompt')}</span>
-              <span className="text-lg font-bold lg:text-primary">{t('home.tapToRecord')}</span>
-              {memories.length === 0 && <span className="text-base text-muted">{t('home.firstTime')}</span>}
-              <a href="#/record?mode=type" className="flex min-h-11 items-center gap-1.5 text-base font-semibold text-primary">
-                <Keyboard size={18} aria-hidden />{t('home.typeInstead')}
-              </a>
-            </div>
-          </section>
 
           <div className="flex flex-wrap gap-2.5">
             {streak > 0 && <span className="rounded-full bg-sage px-3.5 py-1.5 text-[0.9375rem] font-bold text-sage-ink">{t('home.streak', { n: streak })}</span>}
@@ -110,7 +103,7 @@ export function MemoryCard({ m, highlight }: { m: Memory; highlight?: boolean })
   const d = new Date(m.memoryDate);
   return (
     <a href={`#/memory/${m.id}`}
-      className={`flex items-start gap-3.5 rounded-[20px] bg-surface p-3 text-ink no-underline hover:bg-soft press lg:p-4 ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
+      className={`flex items-start gap-3.5 rounded-[20px] bg-surface p-3 text-ink no-underline hover:bg-soft press lift lg:p-4 ${highlight ? 'border-2 border-primary' : 'border border-line'}`}>
       <MemoryThumb m={m} />
       <span className="flex min-w-0 flex-1 flex-col gap-1">
         <span className="flex items-start justify-between gap-2">

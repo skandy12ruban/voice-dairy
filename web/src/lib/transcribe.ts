@@ -1,6 +1,7 @@
 import type { TranscribeResult } from './types';
 import { markActivity } from './tts';
 import { toB64 } from './backup';
+import { apiUrl } from './api';
 
 export class TranscribeError extends Error {
   constructor(public kind: 'network' | 'audio' | 'server', message: string) {
@@ -19,7 +20,7 @@ export async function transcribeBlob(blob: Blob, languages: string[], prefer?: s
   }
   let res: Response;
   try {
-    res = await fetch('/api/transcribe', {
+    res = await fetch(apiUrl('/api/transcribe'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ audio, languages, prefer, context }),
@@ -40,7 +41,7 @@ const INDIC = /[\u0900-\u0DFF]/;
 export async function fixScript<T extends { text: string; words: { w: string; p: number }[]; detectedLanguage: string | null }>(r: T): Promise<T> {
   if (!r.detectedLanguage || r.detectedLanguage === 'en' || !INDIC.test(r.text)) return r;
   try {
-    const res = await fetch('/api/fix-script', {
+    const res = await fetch(apiUrl('/api/fix-script'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text: r.text, language: r.detectedLanguage, words: r.words }),
@@ -56,7 +57,7 @@ export async function fixScript<T extends { text: string; words: { w: string; p:
 
 export async function engineStatus(): Promise<{ engine: 'wispr' | 'local' | 'offline'; understanding: 'gemini' | 'local' }> {
   try {
-    const r = await fetch('/api/health');
+    const r = await fetch(apiUrl('/api/health'));
     if (!r.ok) throw new Error();
     const j = await r.json();
     return { engine: j.engine, understanding: j.understanding ?? 'local' };

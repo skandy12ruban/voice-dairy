@@ -7,15 +7,28 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "mobile:build": "npm run build && cap sync",
+    "mobile:sync": "cap sync",
+    "mobile:android": "npm run mobile:build && cap run android",
+    "mobile:ios": "npm run mobile:build && cap run ios",
+    "mobile:open:android": "cap open android",
+    "mobile:open:ios": "cap open ios"
   },
   "dependencies": {
+    "@capacitor/android": "^9.1.1",
+    "@capacitor/app": "^9.0.2",
+    "@capacitor/core": "^9.1.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.1.1",
+    "@capacitor/share": "^9.0.2",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.460.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.1.1",
     "@tailwindcss/vite": "^4.0.0",
     "@types/leaflet": "^1.9.23",
     "@types/react": "^18.3.12",
@@ -26,5 +39,8 @@
     "vite": "^6.0.0",
     "vite-plugin-pwa": "^0.21.1",
     "vitest": "^2.1.8"
+  },
+  "engines": {
+    "node": ">=24"
   }
 }

@@ -4,6 +4,7 @@ import os
 import re
 import threading
 
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -13,6 +14,8 @@ import engines
 
 # No /docs or /openapi.json: nothing about the API's internals is published.
 app = FastAPI(title="Voice Diary API", docs_url=None, redoc_url=None, openapi_url=None)
+# The Android and iOS apps load the page from the device (these origins), not from this server, so calls need CORS.
+app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
 
 
 @app.exception_handler(RequestValidationError)

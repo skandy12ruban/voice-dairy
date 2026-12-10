@@ -107,7 +107,7 @@ export function Welcome() {
   const appChoices = heard === 'en' || !heard ? ['en', 'ta'] : [heard, 'en'];
 
   return (
-    <div className="mx-auto flex min-h-dvh w-full max-w-[520px] flex-col gap-5 px-6 pt-12 pb-8">
+    <div className="mx-auto flex min-h-(--app-h) w-full max-w-[520px] flex-col gap-5 px-6 pt-12 pb-8">
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-on-primary"><Mic size={22} aria-hidden /></span>
