@@ -4,9 +4,9 @@
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { langInfo } from './languages';
 
-type Live = { stop: () => Promise<string> };
+export type Live = { stop: () => Promise<string> };
 type OfflineSpeechPlugin = {
-  start(o: { lang: string }): Promise<{ onDevice: boolean }>;
+  start(o: { lang: string }): Promise<void>;
   stop(): Promise<void>;
   addListener(e: 'result', f: (r: { text: string; final: boolean }) => void): Promise<PluginListenerHandle>;
   addListener(e: 'end', f: () => void): Promise<PluginListenerHandle>;

@@ -54,9 +54,7 @@ public class OfflineSpeech extends Plugin {
             active = true;
             errorsInARow = 0;
             create();
-            JSObject r = new JSObject();
-            r.put("onDevice", onDevice);
-            call.resolve(r);
+            call.resolve();
         });
     }
 
@@ -133,6 +131,7 @@ public class OfflineSpeech extends Plugin {
             if (!silence && ++errorsInARow > MAX_ERRORS_IN_A_ROW) { active = false; finish(); return; }
             main.postDelayed(() -> {
                 if (!active) return;
+                if (silence && sr != null) { sr.startListening(intent); return; } // same as after a result: no rebuild
                 destroy();
                 create();
             }, error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? 300 : 0);

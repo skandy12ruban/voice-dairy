@@ -25,8 +25,8 @@ public class DeviceVoice extends Plugin {
     private final List<Runnable> waiting = new ArrayList<>();
     private final Map<String, PluginCall> speaking = new ConcurrentHashMap<>();
 
-    @Override
-    public void load() {
+    // Started on the first speak(), not at app start: it is only a fallback, which most sessions never need.
+    private void startEngine() {
         tts = new TextToSpeech(getContext(), status -> {
             List<Runnable> run;
             synchronized (this) {
@@ -67,6 +67,7 @@ public class DeviceVoice extends Plugin {
 
     private void whenReady(Runnable r) {
         synchronized (this) {
+            if (tts == null) startEngine();
             if (ready == null) { waiting.add(r); return; }
         }
         r.run();

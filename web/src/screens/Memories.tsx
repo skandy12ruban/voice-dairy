@@ -12,6 +12,7 @@ import { PinSheet } from '../components/PinSheet';
 import type { Memory } from '../lib/types';
 import { MemoryWhen, streakDays } from './Home';
 
+const TABS = ['timeline', 'calendar', 'map'] as const;
 const MemoryMap = lazy(() => import('../components/MemoryMap')); // Leaflet loads only when the map is opened
 
 type Filter = 'all' | 'favourites' | 'audio' | 'archived' | 'hidden' | string; // or an emotion
@@ -23,7 +24,7 @@ export function Memories() {
   const streak = streakDays(memories);
   const { query } = useRoute();
   const newId = query.get('new');
-  const [tab, setTab] = useState<'timeline' | 'calendar' | 'map'>('timeline');
+  const [tab, setTab] = useState<(typeof TABS)[number]>('timeline');
   const [q, setQ] = useState('');
   const [chosen, setFilter] = useState<Filter>('all');
   const [askPin, setAskPin] = useState(false);
@@ -130,8 +131,8 @@ export function Memories() {
       {/* Wide screens show timeline and calendar side by side, so only Timeline and Map tabs there. */}
       <div className="relative grid grid-cols-3 rounded-2xl bg-sand p-1 lg:max-w-sm lg:grid-cols-2" role="tablist">
         <span aria-hidden className="pointer-events-none absolute inset-y-1 left-1 w-[calc((100%-0.5rem)/3)] rounded-xl bg-surface shadow-sm transition-transform duration-300 ease-(--ease) lg:hidden"
-          style={{ transform: `translateX(${['timeline', 'calendar', 'map'].indexOf(tab) * 100}%)` }} />
-        {(['timeline', 'calendar', 'map'] as const).map((id) => (
+          style={{ transform: `translateX(${TABS.indexOf(tab) * 100}%)` }} />
+        {TABS.map((id) => (
           <button key={id} role="tab" aria-selected={tab === id || (id === 'timeline' && tab === 'calendar')} onClick={() => setTab(id)}
             className={`relative min-h-12 rounded-xl text-base cursor-pointer transition-colors ${id === 'calendar' ? 'lg:hidden' : ''} ${tab === id ? 'font-bold text-ink lg:bg-surface lg:shadow-sm' : 'font-semibold text-muted'} ${id === 'timeline' && tab === 'calendar' ? 'lg:bg-surface lg:font-bold lg:text-ink lg:shadow-sm' : ''}`}>{t(`mem.${id}` as Key)}</button>
         ))}

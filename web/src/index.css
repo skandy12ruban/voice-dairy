@@ -157,8 +157,10 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 @keyframes rise { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
 .rise { animation: rise 0.42s var(--ease) both; animation-delay: var(--d, 0ms); }
 .rise-kids > * { animation: rise 0.36s var(--ease) both; animation-delay: calc(var(--d, 0ms) + var(--i, 0) * 50ms); }
-.rise-kids > :nth-child(2) { --i: 1; } .rise-kids > :nth-child(3) { --i: 2; } .rise-kids > :nth-child(4) { --i: 3; }
-.rise-kids > :nth-child(5) { --i: 4; } .rise-kids > :nth-child(n+6) { --i: 5; }
+/* Child position for staggered entrances (.rise-kids, .stagger). */
+:is(.rise-kids, .stagger) > :nth-child(2) { --i: 1; } :is(.rise-kids, .stagger) > :nth-child(3) { --i: 2; }
+:is(.rise-kids, .stagger) > :nth-child(4) { --i: 3; } :is(.rise-kids, .stagger) > :nth-child(5) { --i: 4; }
+:is(.rise-kids, .stagger) > :nth-child(n+6) { --i: 5; }
 /* One soft lavender bloom as the result card lands; it clears fully so the card ends clean. */
 .ai-glow { position: relative; }
 .ai-glow::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 32px; background: radial-gradient(closest-side, var(--color-lav), transparent); filter: blur(18px); animation: glow 1.6s var(--ease) both; }
@@ -173,12 +175,7 @@ h1 { font-weight: 800; letter-spacing: -0.02em; }
 /* backwards, not both: a finished fade must let go, or the screen stays a stacking context and sheets can't cover the status bar. */
 .fade-in { animation: fade-in 0.2s ease-out backwards; }
 /* list items rise in one after another */
-.stagger > * { animation: fade-up 0.3s var(--ease) both; }
-.stagger > :nth-child(2) { animation-delay: 40ms; }
-.stagger > :nth-child(3) { animation-delay: 80ms; }
-.stagger > :nth-child(4) { animation-delay: 120ms; }
-.stagger > :nth-child(5) { animation-delay: 160ms; }
-.stagger > :nth-child(n+6) { animation-delay: 200ms; }
+.stagger > * { animation: fade-up 0.3s var(--ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
 /* tactile press feedback for anything tappable */
 .press { transition: transform 0.18s var(--ease), background-color 0.15s, color 0.15s, border-color 0.15s, box-shadow 0.15s; }
 .press:active:not(:disabled) { transform: scale(0.97); }

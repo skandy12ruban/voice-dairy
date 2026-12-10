@@ -1,4 +1,4 @@
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AudioLines, Check, ChevronLeft, Info, Keyboard, Loader2, Mic, MicOff, Pause, Pencil, Play, RotateCcw, SkipForward, Sparkles, Square, UserRound, VolumeX, WifiOff, X } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
@@ -8,7 +8,7 @@ import { intentOf } from '../lib/intents';
 import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
 import { CANDIDATES } from '../lib/languages';
-import { startLiveSpeech } from '../lib/liveSpeech';
+import { type Live, startLiveSpeech } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
 import { CATEGORIES, EMOTIONS, memoryDateFrom, summarize } from '../lib/memoryAI';
@@ -56,7 +56,7 @@ export function RecordFlow() {
   const [fuAudioId, setFuAudioId] = useState<string | undefined>();
   const [confirmCancel, setConfirmCancel] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const liveRef = useRef<{ stop: () => Promise<string> } | null>(null);
+  const liveRef = useRef<Live | null>(null);
   // What the phone/browser recognizer heard for the latest recording; used when the speech server can't be reached.
   const heardRef = useRef<Promise<string>>(Promise.resolve(''));
   const locRef = useRef<Memory['location']>(undefined);
@@ -78,8 +78,6 @@ export function RecordFlow() {
         setAudio({ id: draft.audioId, blob, durationSec: draft.durationSec });
         runTranscribe(blob, { peak: 1, avgRms: 0 });
       });
-    } else if (query.get('mode') === 'type') {
-      startTyped('', 'typed');
     } else if (query.get('auto')) {
       onStart();
     }
@@ -90,7 +88,6 @@ export function RecordFlow() {
     if (rec.error) setProblem(rec.error === 'unsupported' ? 'unsupported' : 'denied');
   }, [rec.error]);
 
-  const promptIdx = query.get('prompt');
   const recording = rec.state === 'recording' || rec.state === 'paused';
 
   async function onStart() {
@@ -338,7 +335,7 @@ export function RecordFlow() {
             )}
           </div>
           <div className="mt-2 flex flex-col gap-2">
-            <h1 className="m-0 text-2xl font-bold">{promptIdx ? t(`prompt.${promptIdx}` as Key) : t('rec.tellMe')}</h1>
+            <h1 className="m-0 text-2xl font-bold">{t('rec.tellMe')}</h1>
             <p className="m-0 text-lg text-muted">{t('rec.whatHappened')}</p>
           </div>
           <div className="my-3">
@@ -443,9 +440,9 @@ export function RecordFlow() {
           <Card className="ai-glow rise flex flex-col gap-3 p-5">
             <Label>{t('reflect.understood')}</Label>
             <input value={ai.title} onChange={(e) => setAi({ ...ai, title: e.target.value })} aria-label={t('reflect.titleLabel')}
-              className="rise rounded-xl border-[1.5px] border-transparent bg-transparent px-1 text-[1.375rem] font-bold text-ink outline-none hover:border-line focus:border-primary" style={{ '--d': '120ms' } as CSSProperties} />
-            <p className="rise m-0 text-base text-body" style={{ '--d': '200ms' } as CSSProperties}>{summarize(text)}</p>
-            <div className="rise-kids flex flex-wrap gap-2" style={{ '--d': '280ms' } as CSSProperties}>
+              className="rise rounded-xl border-[1.5px] border-transparent bg-transparent px-1 text-[1.375rem] font-bold text-ink outline-none hover:border-line focus:border-primary [--d:120ms]" />
+            <p className="rise m-0 text-base text-body [--d:200ms]">{summarize(text)}</p>
+            <div className="rise-kids flex flex-wrap gap-2 [--d:280ms]">
               {(showAllEmotions ? EMOTIONS : ai.emotions).map((e) => (
                 <button key={e} aria-pressed={ai.emotions.includes(e)} onClick={() => setAi({ ...ai, emotions: ai.emotions.includes(e) ? ai.emotions.filter((x) => x !== e) : [...ai.emotions, e] })}
                   className={`cursor-pointer rounded-full ${ai.emotions.includes(e) ? '' : 'opacity-50'}`}><EmotionChip emotion={e} /></button>
@@ -454,7 +451,7 @@ export function RecordFlow() {
                 {showAllEmotions ? t('c.done') : ai.emotions.length ? `${t('c.edit')} ${t('reflect.emotions').toLowerCase()}` : `${t('reflect.emotions')}: ${t('c.notMentioned')}`}
               </button>
             </div>
-            <div className="rise-kids flex flex-wrap items-center gap-2" style={{ '--d': '420ms' } as CSSProperties}>
+            <div className="rise-kids flex flex-wrap items-center gap-2 [--d:420ms]">
               <select value={ai.category ?? ''} onChange={(e) => setAi({ ...ai, category: e.target.value || null })} aria-label={t('reflect.category')}
                 className="h-9 rounded-full border-0 bg-blue px-3.5 text-[0.9375rem] font-semibold text-blue-ink cursor-pointer">
                 <option value="">{t('reflect.category')}: {t('c.notMentioned')}</option>

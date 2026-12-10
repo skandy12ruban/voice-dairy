@@ -23,13 +23,14 @@ export function textLang(text: string, speechLang: string): string {
 }
 
 async function deviceSpeak(text: string, mine: number): Promise<void> {
+  if (mine !== session) return; // stopped, or a newer speak() took over
   const lang = langInfo(textLang(text, getState().settings.speechLang)).bcp47;
   if (Capacitor.getPlatform() === 'android') {
     await DeviceVoice.speak({ text, lang }).catch(() => { /* no voice for this language: stay silent */ });
     return;
   }
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-  if (!synth || mine !== session) return;
+  if (!synth) return;
   // Without a matching voice the browser would read Tamil with an English voice; silence is better.
   const voices = synth.getVoices();
   if (voices.length && !voices.some((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang.slice(0, 2)))) return;
@@ -68,19 +69,20 @@ export async function speak(text: string): Promise<void> {
   stopSpeaking();
   if (!text.trim()) return;
   const mine = ++session;
+  // Unreachable server, an error status, or a web page instead of a voice stream (no server configured) all play nothing.
+  const played = await playServer(text, mine).catch(() => 0);
+  if (!played) await deviceSpeak(text, mine);
+}
+
+/** Streams the server's voice and resolves with how many clips played, once the last one ends. */
+async function playServer(text: string, mine: number): Promise<number> {
   const c = audio();
   controller = new AbortController();
-  let res: Response;
-  try {
-    res = await fetch(apiUrl('/api/tts/speak'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text }), signal: controller.signal,
-    });
-  } catch {
-    if (mine === session) await deviceSpeak(text, mine); // aborted by stopSpeaking() lands here too: session moved on
-    return;
-  }
-  if (!res.ok || !res.body) return deviceSpeak(text, mine);
+  const res = await fetch(apiUrl('/api/tts/speak'), {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text }), signal: controller.signal,
+  });
+  if (!res.ok || !res.body) return 0;
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
@@ -101,7 +103,7 @@ export async function speak(text: string): Promise<void> {
         // atob, not fetch(data:): the CSP's connect-src 'self' blocks data: URLs, so nothing played in the Docker build.
         const bytes = fromB64(JSON.parse(line).audio).buffer;
         const decoded = await c.decodeAudioData(bytes);
-        if (mine !== session) return;
+        if (mine !== session) return played;
         const src = c.createBufferSource();
         src.buffer = decoded;
         src.connect(c.destination);
@@ -113,14 +115,12 @@ export async function speak(text: string): Promise<void> {
         last = new Promise((resolve) => { src.onended = () => resolve(); waiters.push(resolve); });
       }
     }
-  } catch {
-    // Not a voice stream at all (e.g. the app has no server and got a web page back), or it broke before any audio.
-    if (!played && mine === session) await deviceSpeak(text, mine);
-    return;
+  } catch (e) {
+    if (!played) throw e; // nothing played: let speak() fall back to the device voice
+    return played; // broke mid-way: keep what played rather than read it all again
   }
-  if (mine !== session) return;
-  if (!played) return deviceSpeak(text, mine);
   await last;
+  return played;
 }
 
 /** Prompts the app speaks on its own follow the Read aloud setting; buttons the user taps call speak() directly. */

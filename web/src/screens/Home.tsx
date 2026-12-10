@@ -20,14 +20,21 @@ export function streakDays(memories: Memory[], now = new Date()): number {
   return n;
 }
 
-export function Home() {
-  const { t, locale } = useT();
-  const { memories, settings } = useAppState();
+/** Its own component so the 6-second tick re-renders this line, not the whole Home screen. */
+function RotatingPrompt() {
+  const { t } = useT();
   const [prompt, setPrompt] = useState(() => new Date().getDate() % PROMPTS);
   useEffect(() => {
     const id = setInterval(() => setPrompt((n) => (n + 1) % PROMPTS), 6000);
     return () => clearInterval(id);
   }, []);
+  // No aria-live: a screen reader shouldn't announce every rotation.
+  return <span key={prompt} className="fade-in flex min-h-[2.75em] items-center text-lg leading-snug text-body">{t(`prompt.${prompt}` as Key)}</span>;
+}
+
+export function Home() {
+  const { t, locale } = useT();
+  const { memories, settings } = useAppState();
   const hour = new Date().getHours();
   const greet = t(hour < 12 ? 'home.morning' : hour < 17 ? 'home.afternoon' : 'home.evening');
   const weekAgo = Date.now() - 7 * 864e5;
@@ -35,7 +42,6 @@ export function Home() {
   const thisWeek = shown.filter((m) => +new Date(m.memoryDate) > weekAgo).length;
   const streak = streakDays(memories); // archived/hidden days were still recorded
   const recent = shown.slice(0, 3);
-  const promptText = t(`prompt.${prompt}` as Key);
 
   return (
     <Page wide>
@@ -52,8 +58,7 @@ export function Home() {
           <Card className="flex flex-col items-center gap-3 p-6 text-center lg:p-8">
             <div className="flex w-full flex-col items-center gap-1.5 pb-2">
               <span className="flex items-center gap-1.5 text-base font-semibold text-primary"><Sparkles size={16} aria-hidden />{t('home.needIdea')}</span>
-              {/* No aria-live: a screen reader shouldn't announce every rotation. */}
-              <span key={prompt} className="fade-in flex min-h-[2.75em] items-center text-lg leading-snug text-body">{promptText}</span>
+              <RotatingPrompt />
             </div>
             {/* Mic last, so it sits low in the thumb's reach. */}
             <div className="pt-3"><RecordButton size={128} label={t('home.tapToRecord')} onClick={() => navigate('/record?auto=1')} /></div>
