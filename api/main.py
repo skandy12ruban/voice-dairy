@@ -91,6 +91,7 @@ def fix_script(body: FixScriptIn):
 class AnalyzeIn(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
     replyLang: str = Field(default="en", pattern=r"^[a-z]{2}$")  # the user's spoken language
+    now: str = Field(default="", max_length=40)  # the phone's local time, "YYYY-MM-DDTHH:MM Weekday", to place reminders
 
 
 def call_gemini(name: str, fn, *args):
@@ -106,7 +107,7 @@ def call_gemini(name: str, fn, *args):
 
 @app.post("/api/analyze")
 def analyze(body: AnalyzeIn):
-    return call_gemini("analyze", engines.analyze_gemini, body.text, body.replyLang)
+    return call_gemini("analyze", engines.analyze_gemini, body.text, body.replyLang, body.now)
 
 
 class MemoryBrief(BaseModel):

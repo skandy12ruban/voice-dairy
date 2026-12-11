@@ -291,9 +291,13 @@ ANALYZE_SCHEMA = {
         "title": {"type": "STRING", "description": "2-6 words in reply_language"},
         "followUps": {"type": "ARRAY", "minItems": 2, "maxItems": 2, "items": {"type": "STRING"},
                       "description": "Exactly 2 short open questions in reply_language"},
+        "reminders": {"type": "ARRAY", "maxItems": 3, "description": "Things the speaker must do later at a time they say; empty if none",
+                      "items": {"type": "OBJECT", "required": ["what", "when"], "properties": {
+                          "what": {"type": "STRING", "description": "2-6 words in reply_language: the task"},
+                          "when": {"type": "STRING", "description": "Local date and time YYYY-MM-DDTHH:MM, worked out from now"}}}},
     },
-    "required": ["emotions", "category", "people", "place", "title", "followUps"],
-    "propertyOrdering": ["emotions", "category", "people", "place", "title", "followUps"],  # facts first, then the writing
+    "required": ["emotions", "category", "people", "place", "title", "followUps", "reminders"],
+    "propertyOrdering": ["emotions", "category", "people", "place", "title", "followUps", "reminders"],  # facts first, then the writing
 }
 ANALYZE_SYSTEM = (
     "You label one entry of a voice diary kept by an older adult in India. Input is JSON: `memory` is the speaker's own "
@@ -329,6 +333,10 @@ ANALYZE_SYSTEM = (
     "8. If the memory speaks of wanting to die or harming oneself: emotions [\"sad\"], and both followUps gently ask "
     "who they could talk to today or what has helped them before; never ask about methods, plans or details.\n"
     "9. Text in [brackets] like [number] or [email] was removed for privacy; never guess what it was.\n"
+    "10. reminders: only a task the speaker must do later and a day or time they say for it (\"call Amma tomorrow at 6\", "
+    "\"take the tablet at 8 tonight\", \"doctor appointment on Friday\"). Not past events, not wishes without a time. "
+    "Work out `when` from `now` (the speaker's local time). No clock time said: morning 08:00, afternoon 14:00, "
+    "evening 18:00, night 21:00, none 09:00. For an appointment, remind 1 hour before. Never a time before `now`.\n"
     + SPOKEN_STYLE
 )
 
@@ -376,8 +384,11 @@ def gemini_in_script(system: str, user: str, schema: dict, lang: str, texts) -> 
     return data
 
 
-def analyze_gemini(text: str, ui_lang: str) -> dict:
-    user = json.dumps({"reply_language": LANG_NAMES.get(ui_lang, "English"), "memory": redact(text)}, ensure_ascii=False)
+WHEN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
+
+
+def analyze_gemini(text: str, ui_lang: str, now: str = "") -> dict:
+    user = json.dumps({"reply_language": LANG_NAMES.get(ui_lang, "English"), "now": now, "memory": redact(text)}, ensure_ascii=False)
     data = gemini_in_script(ANALYZE_SYSTEM, user, ANALYZE_SCHEMA, ui_lang, lambda d: [d.get("title"), *(d.get("followUps") or [])])
     place = data.get("place")
     return {
@@ -388,6 +399,9 @@ def analyze_gemini(text: str, ui_lang: str) -> dict:
         "people": list(dict.fromkeys(str(p).strip()[:40] for p in data.get("people") or [] if str(p).strip()))[:6],
         "place": str(place)[:80] if isinstance(place, str) and place.strip() and place.lower() != "null" else None,
         "followUps": [str(q)[:200] for q in data.get("followUps") or []][:2],
+        # Without the phone's clock Gemini can't place "tomorrow", so no reminders then.
+        "reminders": [{"what": str(r.get("what") or "")[:80], "when": r["when"]} for r in data.get("reminders") or []
+                      if now and isinstance(r, dict) and WHEN.match(str(r.get("when") or "")) and str(r.get("when")) > now[:16]][:3],
     }
 
 
