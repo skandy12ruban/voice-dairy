@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { getAudio } from '../lib/audioDb';
-import { stopSpeaking } from '../lib/tts';
+import { setAudioSession, stopSpeaking } from '../lib/tts';
 import { fmtDuration } from './ui';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
@@ -28,7 +28,7 @@ export function AudioPlayer({ audioId, blob, compact, onMissing }: { audioId?: s
   }, [audioId, blob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!url) return null;
-  const toggle = () => (ref.current!.paused ? ref.current!.play() : ref.current!.pause());
+  const toggle = () => { if (ref.current!.paused) { setAudioSession('playback'); ref.current!.play(); } else ref.current!.pause(); };
   const cycleSpeed = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
     setSpeed(next);

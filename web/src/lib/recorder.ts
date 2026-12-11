@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { markActivity, stopSpeaking } from './tts';
+import { markActivity, setAudioSession, stopSpeaking } from './tts';
 
 export type RecState = 'idle' | 'requesting' | 'recording' | 'paused';
 export type RecError = 'denied' | 'unsupported' | 'failed' | null;
@@ -62,6 +62,7 @@ export function useRecorder() {
     if (r.current.starting || r.current.rec) return false;
     r.current.starting = true;
     stopSpeaking(); // every recording (memory, follow-up, question) starts with the app silent
+    setAudioSession('auto'); // after a 'playback' set by speaking, iOS would refuse the mic
     markActivity();
     setError(null); setState('requesting');
     const gen = r.current.gen;

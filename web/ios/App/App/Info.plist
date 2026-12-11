@@ -48,6 +48,13 @@
 	</array>
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+	</dict>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Voice Diary connects to its speech server on your Wi-Fi to understand your voice.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Voice Diary records your voice to save your memories.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
