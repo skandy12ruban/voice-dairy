@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Button, Card, ConfirmSheet, Label, toast } from '../components/ui';
+import { stickyHeader } from '../components/Layout';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { deleteAll, startOver, updateSettings, useAppState } from '../lib/store';
 import { decrypt, encrypt, isEncrypted, restore, snapshot } from '../lib/backup';
@@ -50,7 +51,7 @@ export function Settings() {
 
   return (
     <div className="fade-in mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-12 pb-10 sm:px-8 lg:pt-10">
-      <h1 className="m-0 min-w-0 text-[1.75rem] font-bold sm:text-[2rem]">{t('set.title')}</h1>
+      <header className={stickyHeader}><h1 className="m-0 min-w-0 text-[1.75rem] font-bold sm:text-[2rem]">{t('set.title')}</h1></header>
 
       <Card className="flex flex-col gap-3 p-4">
         <label className="flex flex-col gap-2"><Label>{t('set.name')}</Label>

@@ -6,6 +6,7 @@ import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, MoreHo
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
+import { stickyFooter, stickyHeader } from '../components/Layout';
 import { getAudio } from '../lib/audioDb';
 import { EMOTIONS, textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
@@ -115,7 +116,7 @@ export function MemoryDetail({ id }: { id: string }) {
 
   return (
     <div className="fade-in mx-auto flex w-full max-w-[760px] flex-col gap-4 px-5 pt-10 pb-8 sm:px-8">
-      <div className="flex items-center justify-between">
+      <div className={`${stickyHeader} flex items-center justify-between`}>
         <IconButton label={t('c.back')} onClick={() => history.length > 1 ? history.back() : navigate('/memories')}><ChevronLeft aria-hidden /></IconButton>
         <div className="flex gap-2">
           <IconButton label={t('detail.favourite')} aria-pressed={m.favourite} onClick={() => updateMemory(m.id, { favourite: !m.favourite })}
@@ -205,7 +206,7 @@ export function MemoryDetail({ id }: { id: string }) {
       ) : null}
 
       {/* Main actions stay at the bottom of the screen; the rarer ones sit in the "More options" sheet. */}
-      <div className="sticky bottom-0 -mx-5 mt-2 grid grid-cols-2 gap-2.5 bg-gradient-to-t from-ivory from-70% to-transparent px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8">
+      <div className={`${stickyFooter} grid grid-cols-2 gap-2.5`}>
         <Button onClick={() => setMoreOpen(true)}><MoreHorizontal size={20} aria-hidden />{t('detail.moreActions')}</Button>
         <Button variant="primary" onClick={() => setAddingMore(true)}><Plus size={20} aria-hidden />{t('detail.addMore')}</Button>
       </div>

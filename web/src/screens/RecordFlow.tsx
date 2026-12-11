@@ -60,6 +60,7 @@ export function RecordFlow() {
   const [questions, setQuestions] = useState<string[]>([]);
   const [answers, setAnswers] = useState<FollowUp[]>([]);
   const [fuIdx, setFuIdx] = useState(0);
+  const chatRef = useRef<HTMLDivElement>(null);
   const [fuText, setFuText] = useState('');
   const [fuAudioId, setFuAudioId] = useState<string | undefined>();
   const [confirmCancel, setConfirmCancel] = useState(false);
@@ -300,6 +301,12 @@ export function RecordFlow() {
     else setVoiceMsg(t('voice.didntCatch'));
   }
 
+  // Step 3 is a chat: after each answer, bring the newest question up above the pinned answer box.
+  useEffect(() => {
+    const el = chatRef.current;
+    if (step === 'reflect' && el && (fuIdx > 0 || answers.length)) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [step, fuIdx, answers.length]);
+
   // Each step is read aloud. The mic only opens when the person taps it (tap to talk). Leaving the step stops speech.
   useEffect(() => {
     let live = true;
@@ -345,12 +352,16 @@ export function RecordFlow() {
 
   // ---------- views ----------
   const header = (n: number, back: () => void, extra?: React.ReactNode) => (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex shrink-0 items-center justify-between gap-3">
       <IconButton label={t('c.back')} onClick={back}><ChevronLeft aria-hidden /></IconButton>
       <span className="text-[0.9375rem] font-semibold text-muted">{t('rec.step', { n })}</span>
       {extra ?? <span className="w-12" />}
     </div>
   );
+
+  // The screen stays put: header and actions are fixed rows, only this middle part scrolls (bleeds to the edges for the scrollbar).
+  const scrollArea = 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto -mx-5 px-5 pt-1 pb-3 sm:-mx-8 sm:px-8';
+  const actions = 'flex shrink-0 flex-col gap-3 -mx-5 border-t border-line px-5 pt-3 sm:-mx-8 sm:px-8';
 
   const engineLine = (
     <p className="m-0 flex items-center gap-2 text-sm text-muted">
@@ -369,9 +380,9 @@ export function RecordFlow() {
   }, [step]);
 
   return (
-    <div key={step} className="fade-in mx-auto flex min-h-(--app-h) w-full max-w-[640px] flex-col gap-5 px-5 pt-10 pb-8 sm:px-8">
+    <div key={step} className="fade-in mx-auto flex h-(--app-h) w-full max-w-[640px] flex-col gap-4 overflow-hidden px-5 pt-8 pb-4 sm:px-8">
       {step === 'record' && (
-        <div className="flex flex-1 flex-col items-center gap-5 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-5 text-center">
           {/* full-bleed wash so the tint has no hard box edges */}
           <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[60dvh]"
             style={{ background: 'linear-gradient(180deg, var(--color-lav-soft) 0%, transparent 100%)' }} />
@@ -396,12 +407,13 @@ export function RecordFlow() {
             <>
               <span className="text-[2.75rem] font-bold tabular-nums" aria-live="off">{fmtDuration(rec.elapsed)}</span>
               <Waveform meter={rec.meter} />
-              {live && (
-                <div className="w-full rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">
-                  <Label>{t('rec.liveText')}</Label>{live}
-                </div>
-              )}
-              <div className="flex-1" />
+              <div className="min-h-0 w-full flex-1 overflow-y-auto">
+                {live && (
+                  <div className="rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">
+                    <Label>{t('rec.liveText')}</Label>{live}
+                  </div>
+                )}
+              </div>
               <div className="grid w-full grid-cols-2 gap-3.5">
                 {rec.state === 'paused'
                   ? <Button size="lg" onClick={rec.resume}><Play aria-hidden />{t('rec.resume')}</Button>
@@ -422,7 +434,7 @@ export function RecordFlow() {
       )}
 
       {step === 'processing' && (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6" aria-live="polite">
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto" aria-live="polite">
           <span className="relative inline-flex size-24" aria-hidden>
             <span className="pulse-ring absolute inset-0 rounded-full bg-primary/30" />
             <span className="breathe relative inline-flex size-full items-center justify-center rounded-full bg-primary text-on-primary shadow-[0_0_0_10px_var(--color-lav-soft)]"><Sparkles size={40} /></span>
@@ -442,6 +454,7 @@ export function RecordFlow() {
       {step === 'confirm' && (
         <>
           {header(2, () => (audio ? recordAgain() : navigate('/home')))}
+          <div className={scrollArea}>
           <div className="flex flex-col gap-1.5">
             <h1 className="m-0 text-[1.75rem] leading-tight font-bold">{editing && !audio ? t('confirm.typeTitle') : t('confirm.title')}</h1>
             {!editing && unsure > 0 && <p className="m-0 text-[1.0625rem] text-muted">{t('confirm.hint')}</p>}
@@ -471,9 +484,9 @@ export function RecordFlow() {
             </div>
           )}
           {engineLine}
-          {!editing && <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('confirm.voiceShort')} message={voiceMsg} onMic={askConfirm} onDone={voice.finish} />}
-          <div className="flex-1" />
-          <div className="flex flex-col gap-3">
+          </div>
+          <div className={actions}>
+            {!editing && <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('confirm.voiceShort')} message={voiceMsg} onMic={askConfirm} onDone={voice.finish} />}
             <Button variant="primary" size="lg" disabled={!text.trim()} onClick={toReflect}><Check aria-hidden />{t('confirm.yes')}</Button>
             <div className="grid grid-cols-2 gap-3">
               <Button onClick={() => setEditing((e) => !e)}><Pencil size={20} aria-hidden />{editing ? t('c.done') : t('confirm.editText')}</Button>
@@ -486,6 +499,7 @@ export function RecordFlow() {
       {step === 'reflect' && ai && (
         <>
           {header(3, () => setStep('confirm'), <Chip tone="sand"><Sparkles size={14} aria-hidden />{ai.mode === 'gemini' ? t('reflect.gemini') : t('reflect.onDevice')}</Chip>)}
+          <div ref={chatRef} className={scrollArea}>
           {inCrisis(text) && <SupportCard />}
           <Card className="ai-glow rise flex flex-col gap-3 p-5">
             <Label>{t('reflect.understood')}</Label>
@@ -517,17 +531,14 @@ export function RecordFlow() {
             </div>
           </Card>
 
-          {reminder ? (<>
+          {reminder ? (
+            <>
             <Bubble><Bell size={18} className="mr-1.5 inline align-[-3px]" aria-hidden />{t('remind.ask', { what: reminder.what, when: remWhen(reminder) })}</Bubble>
             <input type="datetime-local" value={reminder.when} aria-label={reminder.what}
               onChange={(e) => e.target.value && setReminders((rs) => rs.map((r, i) => (i === remIdx ? { ...r, when: e.target.value } : r)))}
               className="h-12 rounded-2xl border-[1.5px] border-line-strong bg-surface px-3.5 text-lg text-ink outline-none focus:border-primary" />
-            <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('remind.voiceShort')} message={voiceMsg} onMic={askReminder} onDone={voice.finish} />
-            <div className="grid grid-cols-2 gap-3">
-              <Button size="lg" onClick={() => answerReminder(false)}>{t('c.no')}</Button>
-              <Button size="lg" variant="primary" onClick={() => answerReminder(true)}><Bell size={20} aria-hidden />{t('c.yes')}</Button>
-            </div>
-          </>) : (<>
+            </>
+          ) : (
           <div className="flex flex-col gap-2.5">
             {questions.slice(0, Math.min(fuIdx + 1, questions.length)).map((q, i) => {
               const a = answers.find((x) => x.question === q);
@@ -542,10 +553,21 @@ export function RecordFlow() {
             })}
             {fuIdx >= questions.length && <Bubble soft>{t('reflect.done')}</Bubble>}
           </div>
+          )}
+          </div>
 
-          {fuIdx < questions.length && <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('reflect.voiceShort')} message={voiceMsg} onMic={askFollowUp} onDone={voice.finish} />}
-          {fuIdx < questions.length ? (
-            <div className="flex flex-col gap-3">
+          {reminder ? (
+            <div className={actions}>
+              <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('remind.voiceShort')} message={voiceMsg} onMic={askReminder} onDone={voice.finish} />
+              <div className="grid grid-cols-2 gap-3">
+                <Button size="lg" onClick={() => answerReminder(false)}>{t('c.no')}</Button>
+                <Button size="lg" variant="primary" onClick={() => answerReminder(true)}><Bell size={20} aria-hidden />{t('c.yes')}</Button>
+              </div>
+            </div>
+          ) : fuIdx < questions.length ? (
+            <div className={actions}>
+              {/* pinned with the answer box so "listening…" and voice errors stay in view; idle, the big mic below is enough */}
+              {(voice.phase !== 'idle' || voiceMsg) && <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('reflect.voiceShort')} message={voiceMsg} onMic={askFollowUp} onDone={voice.finish} />}
               <textarea value={fuText} onChange={(e) => setFuText(e.target.value)} rows={2} placeholder={t('reflect.answerPlaceholder')} aria-label={t('reflect.answerPlaceholder')}
                 className="w-full rounded-2xl border-[1.5px] border-line-strong bg-surface p-3.5 text-lg text-ink outline-none focus:border-primary" />
               <div className="flex items-center gap-3">
@@ -557,15 +579,15 @@ export function RecordFlow() {
               </div>
             </div>
           ) : (
-            <Button variant="primary" size="lg" onClick={() => setStep('review')}>{t('c.next')}</Button>
+            <div className={actions}><Button variant="primary" size="lg" onClick={() => setStep('review')}>{t('c.next')}</Button></div>
           )}
-          </>)}
         </>
       )}
 
       {step === 'review' && ai && (
         <>
           {header(4, () => setStep('reflect'))}
+          <div className={scrollArea}>
           <div>
             <h1 className="m-0 text-[1.75rem] leading-tight font-bold">{t('review.ready')}</h1>
             <p className="m-0 text-[1.0625rem] text-muted">{t('review.askSave')}</p>
@@ -587,9 +609,9 @@ export function RecordFlow() {
             ))}
             <div className="rounded-2xl bg-soft px-3.5 py-3"><Label>{t('review.summary')}</Label><p className="m-0 mt-1 text-base text-body">{summarize(text)}</p></div>
           </Card>
-          <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('review.voiceShort')} message={voiceMsg} onMic={askSave} onDone={voice.finish} />
-          <div className="flex-1" />
-          <div className="flex flex-col gap-3">
+          </div>
+          <div className={actions}>
+            <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('review.voiceShort')} message={voiceMsg} onMic={askSave} onDone={voice.finish} />
             <Button variant="primary" size="lg" onClick={save}><Check aria-hidden />{t('review.saveMemory')}</Button>
             <div className="grid grid-cols-2 gap-3">
               <Button onClick={() => { setEditing(true); setStep('confirm'); }}>{t('c.edit')}</Button>

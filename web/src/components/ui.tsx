@@ -81,7 +81,7 @@ export const Card = ({ children, className = '' }: { children: ReactNode; classN
 /** The big lavender record button used on Home, Recording and Ask. */
 export function RecordButton({ size = 112, label, onClick, active, icon }: { size?: number; label: string; onClick?: () => void; active?: boolean; icon?: ReactNode }) {
   return (
-    <span className="relative inline-flex" style={{ width: size, height: size }}>
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       {active && <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden />}
       <button onClick={onClick} aria-label={label} title={label}
         className="press relative inline-flex size-full items-center justify-center rounded-full text-white bg-primary shadow-[0_0_0_14px_var(--color-lav-soft),0_18px_40px_rgba(91,46,229,0.28)] cursor-pointer">
