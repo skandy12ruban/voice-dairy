@@ -77,7 +77,9 @@ export async function speak(text: string): Promise<void> {
 /** Streams the server's voice and resolves with how many clips played, once the last one ends. */
 async function playServer(text: string, mine: number): Promise<number> {
   const c = audio();
-  controller = new AbortController();
+  const ctl = (controller = new AbortController());
+  // Venue Wi-Fi stalls: no first sentence within 6 s -> give up, and speak() uses the phone's own voice.
+  const stall = setTimeout(() => ctl.abort(), 6000);
   const res = await fetch(apiUrl('/api/tts/speak'), {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }), signal: controller.signal,
@@ -111,14 +113,17 @@ async function playServer(text: string, mine: number): Promise<number> {
         src.start(playAt);
         playAt += decoded.duration;
         played++;
+        clearTimeout(stall);
         sources.push(src);
         last = new Promise((resolve) => { src.onended = () => resolve(); waiters.push(resolve); });
       }
     }
   } catch (e) {
+    clearTimeout(stall);
     if (!played) throw e; // nothing played: let speak() fall back to the device voice
     return played; // broke mid-way: keep what played rather than read it all again
   }
+  clearTimeout(stall);
   await last;
   return played;
 }

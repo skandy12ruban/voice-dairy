@@ -2,6 +2,7 @@ package com.company.voicediary;
 
 import android.content.Context;
 import android.content.Intent;
+import android.media.AudioManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -23,6 +24,7 @@ import java.util.ArrayList;
  * otherwise the regular recognizer asked to prefer offline. The web view has no Web Speech API, hence this plugin.
  * Android's recognizer stops after each pause, so it is restarted until stop() to cover a whole memory.
  * Events: "result" {text, final}, "end" once stopped.
+ * The recognizer beeps on every (re)start and there is no API to turn that off, so the beep streams are muted while it runs.
  */
 @CapacitorPlugin(name = "OfflineSpeech")
 public class OfflineSpeech extends Plugin {
@@ -34,6 +36,15 @@ public class OfflineSpeech extends Plugin {
     private boolean active;
     private boolean onDevice;
     private int errorsInARow;
+    private boolean muted;
+    private static final int[] BEEP_STREAMS = {AudioManager.STREAM_MUSIC, AudioManager.STREAM_NOTIFICATION, AudioManager.STREAM_SYSTEM};
+
+    // Saved so a mute left by a crash or a killed app is undone the next time the app starts.
+    @Override
+    public void load() {
+        muted = getContext().getSharedPreferences("OfflineSpeech", Context.MODE_PRIVATE).getBoolean("muted", false);
+        mute(false);
+    }
 
     @PluginMethod
     public void start(PluginCall call) {
@@ -53,6 +64,7 @@ public class OfflineSpeech extends Plugin {
                 .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
             active = true;
             errorsInARow = 0;
+            mute(true);
             create();
             call.resolve();
         });
@@ -64,7 +76,7 @@ public class OfflineSpeech extends Plugin {
             active = false;
             // Ends with a last onResults/onError, which sends "end"; the web side also times out in case it never comes.
             if (sr != null) sr.stopListening();
-            else notifyListeners("end", new JSObject());
+            else finish();
             call.resolve();
         });
     }
@@ -72,7 +84,18 @@ public class OfflineSpeech extends Plugin {
     @Override
     protected void handleOnDestroy() {
         active = false;
-        main.post(this::destroy);
+        main.post(() -> { destroy(); mute(false); });
+    }
+
+    private void mute(boolean on) {
+        if (muted == on) return;
+        muted = on;
+        getContext().getSharedPreferences("OfflineSpeech", Context.MODE_PRIVATE).edit().putBoolean("muted", on).commit();
+        AudioManager am = (AudioManager) getContext().getSystemService(Context.AUDIO_SERVICE);
+        for (int stream : BEEP_STREAMS) {
+            // Some phones refuse to mute notifications (Do Not Disturb rules): a beep is better than a crash.
+            try { am.adjustStreamVolume(stream, on ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, 0); } catch (RuntimeException ignored) { }
+        }
     }
 
     private void create() {
@@ -92,6 +115,7 @@ public class OfflineSpeech extends Plugin {
     private void finish() {
         destroy();
         notifyListeners("end", new JSObject());
+        main.postDelayed(() -> { if (!active) mute(false); }, 600); // after the recognizer's closing beep
     }
 
     private void emit(Bundle b, boolean isFinal) {

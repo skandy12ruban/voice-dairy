@@ -160,6 +160,16 @@ def test_wrong_script_is_retried_then_refused(monkeypatch):
     assert engines.wrong_script(["வணக்கம்"], "en")
 
 
+def test_reminders_keep_only_future_well_formed_times(monkeypatch):
+    reply = {"title": "Call Amma", "emotions": [], "category": None, "people": [], "place": None, "followUps": ["a?", "b?"],
+             "reminders": [{"what": "Call Amma", "when": "2026-12-12T18:00"}, {"what": "past", "when": "2026-12-11T09:00"},
+                           {"what": "vague", "when": "tomorrow"}]}
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: reply)
+    now = "2026-12-11T17:40 Friday"
+    assert engines.analyze_gemini("call amma tomorrow evening", "en", now)["reminders"] == [{"what": "Call Amma", "when": "2026-12-12T18:00"}]
+    assert engines.analyze_gemini("call amma tomorrow evening", "en")["reminders"] == []
+
+
 def test_redact_removes_numbers_secrets_and_emails_only():
     r = engines.redact
     assert r("Call Ravi on +91 98765 43210 or ravi.k@gmail.com") == "Call Ravi on [number] or [email]"

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronRight, Mic, Sparkles } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page, stickyHeader } from '../components/Layout';
@@ -35,6 +35,7 @@ function RotatingPrompt() {
 export function Home() {
   const { t, locale } = useT();
   const { memories, settings } = useAppState();
+  const hold = useRef(0);
   const hour = new Date().getHours();
   const greet = t(hour < 12 ? 'home.morning' : hour < 17 ? 'home.afternoon' : 'home.evening');
   const weekAgo = Date.now() - 7 * 864e5;
@@ -48,7 +49,10 @@ export function Home() {
       <header className={stickyHeader}>
         <div>
           <span className="text-[0.9375rem] text-muted">{new Date().toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
-          <h1 className="m-0 text-[1.625rem] font-bold tracking-tight lg:text-4xl">{greet}{settings.userName && `, ${settings.userName}`}</h1>
+          {/* Hidden stage safety net: hold the greeting 1 s for the demo memory (Shift+D on a keyboard). */}
+          <h1 onPointerDown={() => { hold.current = window.setTimeout(() => navigate('/record?demo=1'), 1000); }}
+            onPointerUp={() => clearTimeout(hold.current)} onPointerLeave={() => clearTimeout(hold.current)} onContextMenu={(e) => e.preventDefault()}
+            className="m-0 select-none text-[1.625rem] font-bold tracking-tight lg:text-4xl">{greet}{settings.userName && `, ${settings.userName}`}</h1>
         </div>
       </header>
 
