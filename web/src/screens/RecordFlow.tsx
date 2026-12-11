@@ -26,6 +26,13 @@ type Step = 'record' | 'processing' | 'confirm' | 'reflect' | 'review';
 type Problem = 'silence' | 'noisy' | 'network' | 'audio' | 'denied' | 'unsupported' | null;
 type EngineNote = Engine | 'fallback';
 
+/** The golden demo memory: a person, a feeling and a reminder, so every part of the app shows. */
+const DEMO: Record<string, string> = {
+  en: 'Today my grandson Arjun came home and we made dosa together. I felt so happy. I must call Amma tomorrow evening about the wedding.',
+  ta: 'இன்னைக்கு என் பேரன் அர்ஜுன் வீட்டுக்கு வந்தான், நாங்க சேர்ந்து தோசை சுட்டோம். ரொம்ப சந்தோஷமா இருந்துச்சு. நாளைக்கு சாயங்காலம் கல்யாணம் பத்தி அம்மாவுக்கு போன் பண்ணணும்.',
+  hi: 'आज मेरा पोता अर्जुन घर आया और हमने साथ में डोसा बनाया। बहुत खुशी हुई। कल शाम शादी के बारे में अम्मा को फ़ोन करना है।',
+};
+
 export function RecordFlow() {
   const { t, lang: uiLang, locale } = useT();
   const { settings } = useAppState();
@@ -85,6 +92,8 @@ export function RecordFlow() {
         setAudio({ id: draft.audioId, blob, durationSec: draft.durationSec });
         runTranscribe(blob, { peak: 1, avgRms: 0 });
       });
+    } else if (query.get('demo')) {
+      setText(DEMO[getState().settings.speechLang] ?? DEMO.en); setEngine('typed'); setEditing(false); setStep('confirm');
     } else if (query.get('auto')) {
       onStart();
     }
