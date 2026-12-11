@@ -1,5 +1,5 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page, stickyHeader } from '../components/Layout';
 import { EmotionChip, Label } from '../components/ui';
@@ -19,7 +19,7 @@ type Filter = 'all' | 'favourites' | 'audio' | 'archived' | 'hidden' | string; /
 
 export function Memories() {
   const { t, locale } = useT();
-  const { memories: all } = useAppState();
+  const { memories: all, settings } = useAppState();
   const memories = useMemo(() => all.filter((m) => !m.status), [all]);
   const streak = streakDays(memories);
   const { query } = useRoute();
@@ -71,6 +71,11 @@ export function Memories() {
 
   const timeline = (
     <section className="flex min-w-0 flex-col gap-4" aria-label={t('mem.timeline')}>
+      {settings.diaryStyle && memories.length > 0 && (
+        <a href="#/book" className="press flex min-h-14 items-center justify-center gap-2 rounded-[18px] bg-primary px-5 text-[1.0625rem] font-bold text-on-primary no-underline">
+          <BookOpen size={20} aria-hidden />{t('book.open')}
+        </a>
+      )}
       <WeekStrip memories={memories} locale={locale} label={t('mem.thisWeek')}
         onPick={(d) => { const day = new Date(d); setMonth(new Date(day.getFullYear(), day.getMonth(), 1)); setSelectedDay(d); setTab('calendar'); }} />
       <label className="flex min-h-13 items-center gap-2.5 rounded-2xl border-[1.5px] border-line-strong bg-surface px-4 text-muted focus-within:border-primary">

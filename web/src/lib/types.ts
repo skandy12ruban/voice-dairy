@@ -40,6 +40,7 @@ export type Settings = {
   theme: 'light' | 'dark';
   readAloud: boolean;
   handsFree: boolean;
+  diaryStyle: boolean; // ruled-paper look for live text and saved memories
   userName: string;
   asked: number;
   helpfulYes: number;

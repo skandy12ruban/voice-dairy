@@ -7,7 +7,7 @@ import type { Memory } from '../lib/types';
 import { ConfirmSheet, IconButton, Label, Sheet, emotionTone, toast } from './ui';
 
 /** Object URLs for the photo blobs, revoked when the list changes or the screen closes. Missing blobs are skipped. */
-function usePhotoUrls(ids: string[]) {
+export function usePhotoUrls(ids: string[]) {
   const [urls, setUrls] = useState<{ id: string; url: string }[]>([]);
   const key = ids.join(',');
   useEffect(() => {
