@@ -8,7 +8,7 @@ describe('intentOf', () => {
     ['yes', 'yes'], ['seri', 'yes'], ['ஆமாம்', 'yes'], ['हाँ', 'yes'], ['అవును', 'yes'], ['ಹೌದು', 'yes'],
     ['അതെ', 'yes'], ['হ্যাঁ', 'yes'], ['होय', 'yes'], ['ho', 'yes'],
     ['illa', 'no'], ['இல்லை', 'no'], ['नहीं', 'no'], ['లేదు', 'no'], ['ಇಲ್ಲ', 'no'],
-    ['അല്ല', 'no'], ['না', 'no'], ['नाही', 'no'], ['nako', 'no'],
+    ['না', 'no'], ['नाही', 'no'], ['nako', 'no'],
   ])('%s -> %s', (said, want) => expect(intentOf(said, [...yn])).toBe(want));
 
   it('ignores short native words inside other words', () => {

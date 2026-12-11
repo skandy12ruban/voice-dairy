@@ -64,6 +64,7 @@ export function RecordFlow() {
   const voice = useListen();
   const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
   const lastAnswered = useRef(false);
+  const firstAi = useRef<AIResult | null>(null);
   const onStopRef = useRef<() => void>(() => {});
   onStopRef.current = onStop;
 
@@ -185,6 +186,7 @@ export function RecordFlow() {
   async function toReflect() {
     setStep('processing'); setStage(2);
     const { ai: result, questions: qs } = await understandFor(text);
+    firstAi.current = result;
     setAi(result); setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText(''); setFuAudioId(undefined);
     lastAnswered.current = false;
     setStep('reflect');
@@ -195,11 +197,26 @@ export function RecordFlow() {
     const ans = spoken ? spoken.text : fuText.trim();
     const audioId = spoken ? spoken.audioId : fuAudioId;
     const answered = !skip && !!ans;
-    if (answered) setAnswers((a) => [...a, { question: q, answer: ans, audioId }]);
+    const all = answered ? [...answers, { question: q, answer: ans, audioId }] : answers;
+    if (answered) setAnswers(all);
     else if (audioId) deleteAudio(audioId).catch(() => {});
     setFuText(''); setFuAudioId(undefined);
     lastAnswered.current = answered;
     setFuIdx(fuIdx + 1);
+    if (fuIdx + 1 >= questions.length && all.length) reunderstand(all);
+  }
+
+  /** The answers can change what the memory was about, so read the mood again with them; fields the person edited stay. */
+  async function reunderstand(all: FollowUp[]) {
+    const first = firstAi.current;
+    const { ai: next } = await understand([text, ...all.map((a) => a.answer)].join('\n'), uiLang, getState().settings.speechLang);
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    setAi((cur) => cur && first && {
+      ...cur,
+      emotions: same(cur.emotions, first.emotions) ? next.emotions : cur.emotions,
+      category: cur.category === first.category ? next.category : cur.category,
+      people: same(cur.people, first.people) ? next.people : cur.people,
+    });
   }
 
   // ---------- hands-free conversation ----------

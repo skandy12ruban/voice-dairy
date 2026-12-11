@@ -20,7 +20,7 @@ http = httpx.Client()  # one keep-alive pool: Wispr/Gemini calls skip a TLS hand
 log = logging.getLogger("engines")
 
 WISPR_URL = "https://platform-api.wisprflow.ai/api/v1/dash/api"
-DEFAULT_LANGS = ["ta", "en", "hi", "te", "kn", "ml", "bn", "mr"]
+DEFAULT_LANGS = ["ta", "en", "hi", "te", "kn", "bn", "mr"]
 SILENCE_PEAK = 0.005  # peak amplitude (0..1) below which we treat the clip as silence; Whisper still reads speech at 0.005, VAD drops noise
 MAX_AUDIO_S = 240  # the app sends ~10 s clips; a resumed draft goes whole, and Whisper runs ~0.6x real time (240 s -> ~145 s), under nginx's 300 s timeout
 
