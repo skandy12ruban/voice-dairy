@@ -7,6 +7,7 @@ vi.mock('@capacitor/local-notifications', () => ({ LocalNotifications: LN }));
 
 const { locksAfter, GRACE_MS } = await import('./appLock');
 const { setDailyReminder } = await import('./reminders');
+const { forgotPinChoice } = await import('./pin');
 
 describe('app lock', () => {
   it('locks after a minute away, not after a quick app switch, and never when off', () => {
@@ -30,5 +31,14 @@ describe('daily reminder', () => {
   it('says so when notifications are not allowed', async () => {
     LN.requestPermissions.mockResolvedValueOnce({ display: 'denied' });
     expect(await setDailyReminder('08:00')).toBe(false);
+  });
+});
+
+describe('forgot PIN', () => {
+  it('may reset when the app lock is off, but only erase while it is on and Face ID / fingerprint is not passed', async () => {
+    settings.appLock = false;
+    expect(await forgotPinChoice('r', 'c')).toBe('reset');
+    settings.appLock = true; // no biometric plugin here: like a cancelled or failed Face ID
+    expect(await forgotPinChoice('r', 'c')).toBe('erase');
   });
 });

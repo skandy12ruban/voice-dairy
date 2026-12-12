@@ -381,19 +381,13 @@
   "remind.dailyBody": "Tap to tell your diary about it.",
   "lock.title": "Your diary is locked",
   "lock.body": "Unlock to see your memories.",
-  "lock.reason": "Unlock your diary",
-  "lock.faceId": "Unlock with Face ID",
-  "lock.biometric": "Unlock with fingerprint or face",
   "lock.usePin": "Use PIN",
   "lock.eraseTitle": "Forgot your PIN?",
   "lock.eraseBody": "Without the PIN the diary can't be opened. You can erase everything on this phone and start again, then bring memories back from a backup file.",
   "lock.erase": "Erase and start again",
-  "lock.reasonOff": "Turn off the app lock",
-  "lock.reasonReset": "Reset your PIN",
-  "lock.resetNeedsUnlock": "The PIN can only be reset after unlocking with Face ID, Touch ID or fingerprint. Without them, the only way is to erase the app and start again.",
-  "pin.bioReason": "See your hidden memories",
-  "lock.touchId": "Unlock with Touch ID",
+  "pin.bioReason": "Confirm it's you",
   "detail.share": "Share",
   "detail.shareFooter": "Shared from my Voice Diary",
-  "detail.copied": "Copied. Paste it in any chat."
+  "detail.copied": "Copied. Paste it in any chat.",
+  "lock.unlock": "Unlock"
 }

@@ -1,11 +1,11 @@
 import type { TranscribeResult } from './types';
 import { markActivity } from './tts';
-import { toB64 } from './backup';
+import { blobToB64 } from './backup';
 import { apiUrl } from './api';
 import { modelState, offlineAllowed, transcribeOffline } from './offlineAsr';
 
 export class TranscribeError extends Error {
-  constructor(public kind: 'network' | 'audio' | 'server', message: string) {
+  constructor(public kind: 'network' | 'audio' | 'tooLong' | 'server', message: string) {
     super(message);
   }
 }
@@ -16,7 +16,7 @@ export async function transcribeBlob(blob: Blob, languages: string[], prefer?: s
   let audio: string;
   try {
     // The recorder's own Opus/WebM (or Safari's MP4) as is: the server decodes it. ~14x smaller than 16 kHz WAV, and no decode on the phone.
-    audio = toB64(new Uint8Array(await blob.arrayBuffer()));
+    audio = await blobToB64(blob);
   } catch {
     throw new TranscribeError('audio', 'Could not read the recording');
   }
@@ -33,6 +33,7 @@ export async function transcribeBlob(blob: Blob, languages: string[], prefer?: s
   } catch {
     return offlineOr(new TranscribeError('network', 'Could not reach the server'));
   }
+  if (res.status === 413) throw new TranscribeError('tooLong', await res.text()); // over the server's 4 minutes
   if (res.status === 400) throw new TranscribeError('audio', await res.text());
   if (res.status >= 502) return offlineOr(new TranscribeError('network', `Server error ${res.status}`));
   if (!res.ok) throw new TranscribeError('server', `Server error ${res.status}`);

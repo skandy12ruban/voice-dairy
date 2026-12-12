@@ -15,6 +15,13 @@ export function toB64(bytes: Uint8Array) {
   for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(s);
 }
+/** A recording as base64, encoded by the browser in one pass (no byte-by-byte string built in JS first). */
+export const blobToB64 = (blob: Blob) => new Promise<string>((resolve, reject) => {
+  const r = new FileReader();
+  r.onload = () => resolve((r.result as string).slice((r.result as string).indexOf(',') + 1)); // drop "data:...;base64,"
+  r.onerror = () => reject(r.error);
+  r.readAsDataURL(blob);
+});
 export const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 async function key(password: string, salt: Uint8Array<ArrayBuffer>, iterations: number) {

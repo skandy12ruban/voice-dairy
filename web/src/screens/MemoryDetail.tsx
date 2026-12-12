@@ -14,14 +14,15 @@ import { deleteMemory, deleteRecording, updateMemory, useAppState } from '../lib
 import { speak } from '../lib/tts';
 import type { Memory, TranscribeResult } from '../lib/types';
 import { CANDIDATES } from '../lib/languages';
-import { TranscribeError, fixScript, transcribeBlob } from '../lib/transcribe';
+import { TranscribeError, fixScript } from '../lib/transcribe';
+import { transcribeRecording } from '../lib/longAudio';
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
 import { Photos } from '../components/Photos';
 import { SupportCard } from '../components/SupportCard';
 import { inCrisis } from '../lib/safety';
 import { toB64 } from '../lib/backup';
-import { memoryToMessage } from '../lib/shareText';
+import { memoryToMessage, memoryToText } from '../lib/shareText';
 
 const LocationPicker = lazy(() => import('../components/LocationPicker')); // Leaflet loads only when opened
 
@@ -44,14 +45,6 @@ async function shareFile(name: string, blob: Blob) {
   await Share.share({ files: [uri] });
 }
 
-export function memoryToText(m: Memory) {
-  return [
-    m.ai.title, new Date(m.memoryDate).toLocaleString(), '',
-    textOf(m),
-    ...m.followUps.flatMap((f) => ['', `Q: ${f.question}`, `A: ${f.answer}`]),
-  ].join('\n');
-}
-
 export function MemoryDetail({ id }: { id: string }) {
   const { t, locale } = useT();
   const { memories } = useAppState();
@@ -67,7 +60,8 @@ export function MemoryDetail({ id }: { id: string }) {
   const [pinFor, setPinFor] = useState<'view' | 'hide' | null>(null);
   const [picking, setPicking] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [retx, setRetx] = useState<'busy' | TranscribeResult | null>(null); // a new transcript, shown before it replaces the text
+  const [retxBusy, setRetxBusy] = useState(false);
+  const [retx, setRetx] = useState<TranscribeResult | null>(null); // a new transcript, shown before it replaces the text
   const unlocked = useUnlocked();
 
   if (!m) {
@@ -87,7 +81,7 @@ export function MemoryDetail({ id }: { id: string }) {
           <Button onClick={() => navigate('/memories')}>{t('nav.memories')}</Button>
           <Button variant="primary" onClick={() => setPinFor('view')}>{t('pin.unlock')}</Button>
         </div>
-        <PinSheet biometric open={pinFor === 'view'} onClose={() => setPinFor(null)} onUnlock={() => setPinFor(null)} />
+        <PinSheet open={pinFor === 'view'} onClose={() => setPinFor(null)} onUnlock={() => setPinFor(null)} />
       </div>
     );
   }
@@ -118,15 +112,15 @@ export function MemoryDetail({ id }: { id: string }) {
     if (!navigator.onLine) return toast(t('detail.retxOffline'));
     const blob = m.audioId && (await getAudio(m.audioId));
     if (!blob) return setAudioMissing(true);
-    setRetx('busy');
+    setRetxBusy(true);
     try {
-      const r = await fixScript(await transcribeBlob(blob, CANDIDATES, m.language));
-      if (r.silent || !r.text.trim()) { toast(t('detail.retxNothing')); setRetx(null); } else setRetx(r);
+      const r = await fixScript(await transcribeRecording(blob, CANDIDATES, m.language));
+      if (r.silent || !r.text.trim()) toast(t('detail.retxNothing')); else setRetx(r);
     } catch (e) {
-      // Say what went wrong: the server refuses one request over 4 minutes ("longer than 240 s"); other audio errors are unreadable files.
-      const audio = e instanceof TranscribeError && e.kind === 'audio';
-      toast(t(!audio ? 'p.networkTitle' : /longer/.test(e.message) ? 'detail.retxTooLong' : 'p.audioTitle'));
-      setRetx(null);
+      const kind = e instanceof TranscribeError ? e.kind : 'network';
+      toast(t(kind === 'audio' ? 'p.audioTitle' : kind === 'tooLong' ? 'detail.retxTooLong' : 'p.networkTitle'));
+    } finally {
+      setRetxBusy(false);
     }
   };
   const applyRetx = (r: TranscribeResult) => {
@@ -200,8 +194,8 @@ export function MemoryDetail({ id }: { id: string }) {
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => speak(`${m.ai.title}. ${text}`)}><Volume2 size={18} aria-hidden />{t('detail.readText')}</Button>
           {hasAudio && (
-            <Button size="sm" disabled={retx === 'busy'} onClick={retranscribe}>
-              {retx === 'busy' ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <RotateCcw size={18} aria-hidden />}{t('detail.retx')}
+            <Button size="sm" disabled={retxBusy} onClick={retranscribe}>
+              {retxBusy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <RotateCcw size={18} aria-hidden />}{t('detail.retx')}
             </Button>
           )}
         </div>
@@ -267,8 +261,8 @@ export function MemoryDetail({ id }: { id: string }) {
         </div>
       </Sheet>
 
-      <Sheet open={!!retx && retx !== 'busy'} onClose={() => setRetx(null)} label={t('detail.retxTitle')}>
-        {retx && retx !== 'busy' && (<>
+      <Sheet open={!!retx} onClose={() => setRetx(null)} label={t('detail.retxTitle')}>
+        {retx && (<>
           <h2 className="m-0 text-[1.375rem] font-bold">{t('detail.retxTitle')}</h2>
           <p className="mt-1 mb-3 text-base text-muted">{t('detail.retxBody')}</p>
           <p className="m-0 mb-5 max-h-[40dvh] overflow-y-auto rounded-2xl bg-soft p-3.5 text-lg leading-relaxed">{retx.text}</p>
@@ -286,7 +280,7 @@ export function MemoryDetail({ id }: { id: string }) {
         </Suspense>
       </Sheet>
       {/* The first hide asks the owner to choose the PIN, so no one else can set it later. */}
-      <PinSheet biometric open={pinFor === 'hide'} onClose={() => setPinFor(null)} onUnlock={() => { setPinFor(null); setStatus('hidden'); }} />
+      <PinSheet open={pinFor === 'hide'} onClose={() => setPinFor(null)} onUnlock={() => { setPinFor(null); setStatus('hidden'); }} />
       <ConfirmSheet open={confirm === 'memory'} title={t('detail.deleteTitle')} body={t('detail.deleteBody')} confirmLabel={t('c.delete')}
         onCancel={() => setConfirm(null)} onConfirm={async () => { await deleteMemory(m.id); navigate('/memories'); }} />
       <ConfirmSheet open={confirm === 'recording'} title={t('detail.deleteRecTitle')} body={t('detail.deleteRecBody')} confirmLabel={t('c.delete')}

@@ -26,7 +26,7 @@ const SPOKEN: Key[] = ['welcome.title', 'welcome.tapOnce', 'welcome.isThisRight'
 
 export default function App() {
   const { settings, draft } = useAppState();
-  const locked = useAppLocked() && !!settings.appLock;
+  const locked = useAppLocked(); // lib/appLock.ts owns the rule: only ever true while the lock is on
   const { path } = useRoute();
   const { t, lang, locale } = useT();
   const [draftAsked, setDraftAsked] = useState(false);

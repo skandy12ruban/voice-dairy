@@ -157,7 +157,7 @@ export function RecordFlow() {
       if (p) setProblem(p);
       else { setEditing(false); setStep('confirm'); }
     } catch (e) {
-      const audioProblem = e instanceof TranscribeError && e.kind === 'audio';
+      const audioProblem = e instanceof TranscribeError && (e.kind === 'audio' || e.kind === 'tooLong');
       // Offline: use what the device's recognizer heard rather than ask the person to type it all again.
       const heard = audioProblem ? '' : await heardRef.current;
       if (heard) {

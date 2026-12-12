@@ -1,12 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useT } from '../i18n';
-import { type Biometry, biometry, verifyBiometric } from '../lib/appLock';
+import { type Biometry, biometry } from '../lib/appLock';
 import { hasPin } from '../lib/pin';
 import { setDailyReminder } from '../lib/reminders';
 import { updateSettings, useAppState } from '../lib/store';
 import { PinSheet } from './PinSheet';
 import { ToggleRow, toast } from './ui';
-
 
 /** App lock and the daily reminder: on the onboarding setup step and in Settings. Changes apply at once. */
 export function LockAndReminder() {
@@ -18,10 +17,9 @@ export function LockAndReminder() {
   const [time, setTime] = useState(settings.dailyReminder ?? '20:00');
   useEffect(() => { biometry().then(setBio); }, []);
 
-  const setLock = async (on: boolean) => {
+  const setLock = (on: boolean) => {
     if (on) return hasPin() ? updateSettings({ appLock: true }) : setMakingPin(true); // the PIN is the fallback, so it comes first
-    if (bio !== 'none' && (await verifyBiometric(t('lock.reasonOff'), t('lock.usePin')))) return updateSettings({ appLock: false });
-    setConfirmOff(true);
+    setConfirmOff(true); // the sheet asks for Face ID / fingerprint first
   };
   const remind = async (at: string | null) => {
     if (await setDailyReminder(at, t('remind.dailyTitle'), t('remind.dailyBody'))) updateSettings({ dailyReminder: at ?? undefined });
@@ -39,10 +37,8 @@ export function LockAndReminder() {
           onChange={(e) => { if (!e.target.value) return; setTime(e.target.value); if (settings.dailyReminder) void remind(e.target.value); }}
           className="h-12 rounded-2xl border-[1.5px] border-line-strong bg-surface px-3 text-lg text-ink" />
       </label>
-      {/* Its "Forgot PIN?" must not reset the PIN either: that would switch the lock off too. */}
       <PinSheet open={confirmOff} onClose={() => setConfirmOff(false)}
-        onUnlock={() => { setConfirmOff(false); updateSettings({ appLock: false }); }}
-        onForgot={() => { setConfirmOff(false); toast(t('lock.resetNeedsUnlock')); }} />
+        onUnlock={() => { setConfirmOff(false); updateSettings({ appLock: false }); }} />
       <PinSheet open={makingPin} create onClose={() => setMakingPin(false)}
         onUnlock={() => { setMakingPin(false); updateSettings({ appLock: true }); }} />
     </>

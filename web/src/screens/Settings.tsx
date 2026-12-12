@@ -13,7 +13,8 @@ import { LockAndReminder } from '../components/LockAndReminder';
 import { engineStatus } from '../lib/transcribe';
 import { type ModelState, OfflineWhisper, modelState } from '../lib/offlineAsr';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
-import { download, memoryToText } from './MemoryDetail';
+import { download } from './MemoryDetail';
+import { memoryToText } from '../lib/shareText';
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string; style?: string }[]; onChange: (v: T) => void; label: string }) {
   return (

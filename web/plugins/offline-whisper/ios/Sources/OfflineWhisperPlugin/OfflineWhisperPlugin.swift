@@ -131,7 +131,9 @@ public class OfflineWhisperPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownlo
         queue.async {
             do {
                 let ctx = try self.model()
-                guard whisper_pcm_to_mel(ctx, self.samples, Int32(self.samples.count), self.threads) == 0 else { throw self.err("Could not read the audio") }
+                // Detection reads only the first 30 s window, so only that much is turned into a spectrogram (run() makes its own).
+                let n = min(self.samples.count, 30 * 16000)
+                guard whisper_pcm_to_mel(ctx, self.samples, Int32(n), self.threads) == 0 else { throw self.err("Could not read the audio") }
                 var probs = [Float](repeating: 0, count: Int(whisper_lang_max_id()) + 1)
                 guard whisper_lang_auto_detect(ctx, 0, self.threads, &probs) >= 0 else { throw self.err("Language detection failed") }
                 var out: [String: Double] = [:]

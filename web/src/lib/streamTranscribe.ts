@@ -46,7 +46,7 @@ export function createStreamTranscriber(langs: string[], onText?: (text: string)
           onText?.(slots.filter((x) => x.result && !x.result.silent).map((x) => x.result!.text.trim()).join(' '));
           return;
         } catch (e) {
-          if (attempt || (e instanceof TranscribeError && e.kind === 'audio')) throw e; // server busy (503) or a blip: once more
+          if (attempt || (e instanceof TranscribeError && (e.kind === 'audio' || e.kind === 'tooLong'))) throw e; // server busy (503) or a blip: once more
           await new Promise((r) => setTimeout(r, 2000));
         }
       }

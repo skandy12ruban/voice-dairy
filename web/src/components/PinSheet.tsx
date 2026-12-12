@@ -1,25 +1,24 @@
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { useT } from '../i18n';
-import { checkPin, hasPin, isPin, resetPin, setPin, unlockByBiometric, waitSeconds } from '../lib/pin';
+import { checkPin, forgotPinChoice, hasPin, isPin, resetPin, setPin, unlockByBiometric, waitSeconds } from '../lib/pin';
 import { verifyBiometric } from '../lib/appLock';
-import { getState } from '../lib/store';
+import { startOver } from '../lib/store';
 import { Button, Sheet, toast } from './ui';
 
-/** Asks for the 4-digit PIN, or has the user choose one (typed twice) when none is set yet or `create` is set. */
-/** `biometric`: try Face ID / fingerprint first when the sheet opens; the PIN stays as the fallback.
- *  `onForgot` replaces the default forgot-PIN reset (which deletes hidden memories): the app lock must not be skippable that way. */
-export function PinSheet({ open, onClose, onUnlock, create = false, onForgot, biometric = false }: { open: boolean; onClose: () => void; onUnlock: () => void; create?: boolean; onForgot?: () => void; biometric?: boolean }) {
+/** The one way the owner is checked (app lock, hidden memories, settings): Face ID / fingerprint first, the 4-digit PIN as
+ *  the fallback. Has the user choose a PIN (typed twice) when none is set yet or `create` is set. */
+export function PinSheet({ open, onClose, onUnlock, create = false }: { open: boolean; onClose: () => void; onUnlock: () => void; create?: boolean }) {
   const { t } = useT();
   const creating = create || !hasPin();
-  const [forgot, setForgot] = useState(false);
+  const [forgot, setForgot] = useState<'reset' | 'erase' | null>(null);
   const [pin, setPinText] = useState('');
   const [first, setFirst] = useState<string | null>(null); // create mode: the PIN typed the first time
   const [error, setError] = useState('');
 
-  useEffect(() => { if (open) { setPinText(''); setFirst(null); setError(''); setForgot(false); } }, [open]);
+  useEffect(() => { if (open) { setPinText(''); setFirst(null); setError(''); setForgot(null); } }, [open]);
   useEffect(() => {
-    if (!open || !biometric || creating) return;
+    if (!open || creating) return;
     void (async () => {
       if (await verifyBiometric(t('pin.bioReason'), t('lock.usePin'))) { unlockByBiometric(); onUnlock(); } // false without Face ID / fingerprint
     })();
@@ -40,23 +39,28 @@ export function PinSheet({ open, onClose, onUnlock, create = false, onForgot, bi
     setError(waitSeconds() ? t('pin.wait', { n: waitSeconds() }) : t('pin.wrong'));
   }
 
-  // Resetting the PIN also switches the app lock off, so while the app is locked it takes Face ID / fingerprint:
-  // someone holding an unlocked phone can't turn the lock off that way.
-  async function startForgot() {
-    if (onForgot) return onForgot();
-    if (!getState().settings.appLock || (await verifyBiometric(t('lock.reasonReset'), t('c.cancel')))) return setForgot(true);
-    onClose();
-    toast(t('lock.resetNeedsUnlock'));
-  }
 
   const title = creating ? (first === null ? t('pin.create') : t('pin.confirm')) : t('pin.enter');
+  if (forgot === 'erase') {
+    // No account to prove who you are: without the PIN or Face ID the only way in is a fresh diary (restore a backup after).
+    return (
+      <Sheet open={open} onClose={onClose} label={t('lock.eraseTitle')}>
+        <h2 className="m-0 text-[1.375rem] font-bold">{t('lock.eraseTitle')}</h2>
+        <p className="mt-2 mb-6 text-lg text-body">{t('lock.eraseBody')}</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Button onClick={() => setForgot(null)}>{t('c.cancel')}</Button>
+          <Button variant="danger" onClick={() => void startOver()}>{t('lock.erase')}</Button>
+        </div>
+      </Sheet>
+    );
+  }
   if (forgot) {
     return (
       <Sheet open={open} onClose={onClose} label={t('pin.resetTitle')}>
         <h2 className="m-0 text-[1.375rem] font-bold">{t('pin.resetTitle')}</h2>
         <p className="mt-2 mb-6 text-lg text-body">{t('pin.resetBody')}</p>
         <div className="grid grid-cols-2 gap-3">
-          <Button onClick={() => setForgot(false)}>{t('c.cancel')}</Button>
+          <Button onClick={() => setForgot(null)}>{t('c.cancel')}</Button>
           <Button variant="danger" onClick={async () => { toast(t('pin.resetDone', { n: await resetPin() })); onClose(); }}>{t('pin.reset')}</Button>
         </div>
       </Sheet>
@@ -77,7 +81,7 @@ export function PinSheet({ open, onClose, onUnlock, create = false, onForgot, bi
           <Button type="button" onClick={onClose}>{t('c.cancel')}</Button>
           <Button variant="primary" disabled={!isPin(pin)}>{t('pin.ok')}</Button>
         </div>
-        {!creating && <button type="button" onClick={startForgot} className="min-h-12 cursor-pointer bg-transparent text-base font-semibold text-primary underline">{t('pin.forgot')}</button>}
+        {!creating && <button type="button" onClick={async () => setForgot(await forgotPinChoice(t('pin.bioReason'), t('c.cancel')))} className="min-h-12 cursor-pointer bg-transparent text-base font-semibold text-primary underline">{t('pin.forgot')}</button>}
       </form>
     </Sheet>
   );

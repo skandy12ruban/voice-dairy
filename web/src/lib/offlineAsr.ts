@@ -2,7 +2,7 @@
 // The native plugin only decodes audio and tokens; the choices the server makes in api/engines.py transcribe_local
 // (which language, Tanglish, script, silence) are made here, once for iOS and Android.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
-import { fromB64, toB64 } from './backup';
+import { blobToB64, fromB64 } from './backup';
 import type { TranscribeResult } from './types';
 
 type RawToken = { b: string; p: number; lp: number };
@@ -131,7 +131,7 @@ let queue: Promise<unknown> = Promise.resolve();
 /** One clip at a time: the plugin holds a single loaded clip between load(), detect() and run(). */
 export function transcribeOffline(blob: Blob, candidates: string[], prefer?: string, context?: string): Promise<TranscribeResult> {
   const job = queue.then(async () => {
-    const { seconds, peak } = await OfflineWhisper.load({ audio: toB64(new Uint8Array(await blob.arrayBuffer())) });
+    const { seconds, peak } = await OfflineWhisper.load({ audio: await blobToB64(blob) });
     if (peak < SILENCE_PEAK) return { text: '', detectedLanguage: null, engine: 'device', words: [], silent: true } satisfies TranscribeResult;
     let lang: string, prob: number | null;
     if (prefer && candidates.includes(prefer) && seconds < SHORT_CLIP_S) [lang, prob] = [prefer, null]; // too short to trust a guess
