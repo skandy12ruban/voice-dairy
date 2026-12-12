@@ -1,16 +1,22 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { ChevronDown, KeyRound, ShieldCheck } from 'lucide-react';
 import { type Key, useT } from '../i18n';
-import { Button, Card, ConfirmSheet, Label, toast } from '../components/ui';
+import { Button, Card, ConfirmSheet, Label, ToggleRow, toast } from '../components/ui';
+import { stickyHeader } from '../components/Layout';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { deleteAll, startOver, updateSettings, useAppState } from '../lib/store';
 import { decrypt, encrypt, isEncrypted, restore, snapshot } from '../lib/backup';
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PasswordSheet } from '../components/PasswordSheet';
 import { PinSheet } from '../components/PinSheet';
+import { LockAndReminder } from '../components/LockAndReminder';
 import { engineStatus } from '../lib/transcribe';
+import { type ModelState, OfflineWhisper, modelState } from '../lib/offlineAsr';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
-import { download, memoryToText } from './MemoryDetail';
+import { download } from './MemoryDetail';
+import { memoryToText } from '../lib/shareText';
+
+const PRIVACY = ['set.privacy1', 'set.privacy2', 'set.privacy3', 'set.privacy4', 'set.privacy5', 'set.privacy6'] as const;
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string; style?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
@@ -29,9 +35,12 @@ export function Settings() {
   const [status, setStatus] = useState<Awaited<ReturnType<typeof engineStatus>> | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const [model, setModel] = useState<ModelState | null>(null); // null: this build has no on-device speech (browsers)
+  const [pct, setPct] = useState(0);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   const [password, setPassword] = useState<'make' | { file: Parameters<typeof decrypt>[0] } | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [pinStep, setPinStep] = useState<{ then: () => void } | 'change' | 'new' | null>(null);
   const unlocked = useUnlocked();
   // Exports hold the hidden memories, so they need the PIN first; otherwise anyone holding the phone could read them out.
@@ -41,6 +50,7 @@ export function Settings() {
   useEffect(() => {
     engineStatus().then(setStatus);
     voiceStatus().then(setVoice);
+    modelState().then(setModel);
     navigator.storage?.estimate?.().then((e) => e.usage != null && setStorage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`)).catch(() => {});
   }, []);
 
@@ -48,9 +58,23 @@ export function Settings() {
   const savedThisWeek = memories.filter((m) => +new Date(m.createdAt) > weekAgo).length;
   const rated = settings.helpfulYes + settings.helpfulNo;
 
+  async function getModel() {
+    setModel('downloading'); setPct(0);
+    const h = await OfflineWhisper.addListener('progress', (e) => setPct(Math.round(e.fraction * 100)));
+    try {
+      await OfflineWhisper.download();
+      setModel('ready');
+    } catch {
+      toast(t('set.offline.failed'));
+      setModel('missing');
+    } finally {
+      h.remove();
+    }
+  }
+
   return (
     <div className="fade-in mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-12 pb-10 sm:px-8 lg:pt-10">
-      <h1 className="m-0 min-w-0 text-[1.75rem] font-bold sm:text-[2rem]">{t('set.title')}</h1>
+      <header className={stickyHeader}><h1 className="m-0 min-w-0 text-[1.75rem] font-bold sm:text-[2rem]">{t('set.title')}</h1></header>
 
       <Card className="flex flex-col gap-3 p-4">
         <label className="flex flex-col gap-2"><Label>{t('set.name')}</Label>
@@ -79,38 +103,46 @@ export function Settings() {
           <Seg label={t('set.theme')} value={settings.theme} onChange={(v) => updateSettings({ theme: v })}
             options={[{ v: 'light', label: t('set.light') }, { v: 'dark', label: t('set.dark') }]} />
         </div>
-        <label className="flex min-h-12 items-center justify-between gap-3">
-          <span className="flex flex-col"><span className="text-[1.0625rem] font-medium">{t('set.handsFree')}</span><span className="text-sm text-muted">{t('set.handsFreeNote')}</span></span>
-          <input type="checkbox" checked={settings.handsFree} onChange={(e) => updateSettings({ handsFree: e.target.checked })} className="size-6 shrink-0 accent-[var(--color-primary)]" />
-        </label>
-        <label className="flex min-h-12 items-center justify-between gap-3">
-          <span className="flex flex-col"><span className="text-[1.0625rem] font-medium">{t('set.diaryStyle')}</span><span className="text-sm text-muted">{t('set.diaryStyleNote')}</span></span>
-          <input type="checkbox" checked={settings.diaryStyle} onChange={(e) => updateSettings({ diaryStyle: e.target.checked })} className="size-6 shrink-0 accent-[var(--color-primary)]" />
-        </label>
-        <label className="flex min-h-12 items-center justify-between gap-3">
-          <span className="text-[1.0625rem] font-medium">{t('set.readAloud')}</span>
-          <input type="checkbox" checked={settings.readAloud} onChange={(e) => updateSettings({ readAloud: e.target.checked })} className="size-6 accent-[var(--color-primary)]" />
-        </label>
+        <ToggleRow label={t('set.handsFree')} note={t('set.handsFreeNote')} checked={settings.handsFree} onChange={(on) => updateSettings({ handsFree: on })} />
+        <ToggleRow label={t('set.diaryStyle')} note={t('set.diaryStyleNote')} checked={settings.diaryStyle} onChange={(on) => updateSettings({ diaryStyle: on })} />
+      </Card>
+
+      <Card className="flex flex-col gap-2 p-4">
+        <Label>{t('set.lockAndRemind')}</Label>
+        <LockAndReminder />
       </Card>
 
       <Card className="flex flex-col gap-1.5 p-4">
         <Label>{t('set.engine')}</Label>
-        <span className="text-base font-semibold">{status ? t(`set.engine.${status.engine}` as Key) : '…'}</span>
+        <span className="text-base font-semibold">{status ? t(`set.engine.${status.engine === 'offline' && model === 'ready' && !navigator.onLine ? 'device' : status.engine}` as Key) : '…'}</span>
         <span className="text-[0.9375rem] text-muted">{t('set.wisprNote')}</span>
         <span className="mt-2"><Label>{t('set.voice')}</Label></span>
         <span className="text-base font-semibold">{voice ? t(`set.voice.${voice}` as Key) : '…'}</span>
+        <Seg label={t('set.readWith')} value={settings.voice ?? 'dhvani'} onChange={(v) => updateSettings({ voice: v })}
+          options={[{ v: 'dhvani', label: t('set.readWith.dhvani') }, { v: 'device', label: t('set.readWith.device') }]} />
         <span className="mt-2"><Label>{t('set.understanding')}</Label></span>
         <span className="text-base font-semibold">{status ? t(`set.understanding.${status.understanding}` as Key) : '…'}</span>
       </Card>
 
+      {model && (
+        <Card className="flex flex-col gap-2 p-4">
+          <Label>{t('set.offline')}</Label>
+          <span className="text-base" aria-live="polite">
+            {model === 'downloading' ? t('set.offline.downloading', { pct }) : t(`set.offline.${model}`, { mb: 190 })}
+          </span>
+          {model === 'missing' && <Button variant="primary" onClick={getModel}>{t('set.offline.download')}</Button>}
+          {model === 'ready' && <Button onClick={() => OfflineWhisper.remove().then(() => setModel('missing'))}>{t('set.offline.remove')}</Button>}
+        </Card>
+      )}
+
       <section className="flex flex-col gap-2 rounded-[20px] bg-sage p-4 text-sage-ink">
         <span className="flex items-center gap-2 text-[1.0625rem] font-bold"><ShieldCheck size={20} aria-hidden />{t('set.privacyTitle')}</span>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy1')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy2')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy3')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy4')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy5')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy6')}</p>
+        {/* The headline point; the rest on request, so the page isn't a wall of text. */}
+        {(privacyOpen ? PRIVACY : PRIVACY.slice(0, 1)).map((k) => <p key={k} className="m-0 text-[0.9375rem]">{t(k)}</p>)}
+        <button type="button" aria-expanded={privacyOpen} onClick={() => setPrivacyOpen(!privacyOpen)}
+          className="flex min-h-11 cursor-pointer items-center gap-1 self-start bg-transparent text-[0.9375rem] font-semibold text-sage-ink underline">
+          {t(privacyOpen ? 'c.showLess' : 'c.showMore')}<ChevronDown size={18} className={privacyOpen ? 'rotate-180' : ''} aria-hidden />
+        </button>
       </section>
 
       <Card className="flex flex-col gap-2 p-4">

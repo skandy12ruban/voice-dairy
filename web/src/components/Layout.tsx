@@ -71,6 +71,9 @@ function NavLink({ active, href, icon, label, fab }: { active: boolean; href: st
 /** Page header that stays pinned under the status bar; bleeds to the Page edges so content scrolls under it. */
 export const stickyHeader = 'sticky top-[env(safe-area-inset-top)] z-20 -mx-5 bg-ivory px-5 py-2 sm:-mx-8 sm:px-8';
 
+/** Action bar pinned to the bottom of full-screen pages (no tab bar); content fades out under it. */
+export const stickyFooter = 'sticky bottom-0 z-10 -mx-5 mt-2 bg-gradient-to-t from-ivory from-70% to-transparent px-5 pt-4 pb-[max(1rem,env(safe-area-inset-bottom))] sm:-mx-8 sm:px-8';
+
 /** Page container: narrow column on phones, roomy on desktop. */
 export const Page = ({ children, wide, className = '' }: { children: ReactNode; wide?: boolean; className?: string }) => (
   <div className={`mx-auto flex w-full flex-col gap-5 px-5 pt-12 sm:px-8 lg:pt-10 ${wide ? 'max-w-[1180px]' : 'max-w-[760px]'} ${className}`}>{children}</div>

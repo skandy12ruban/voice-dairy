@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
-import { Page } from '../components/Layout';
+import { Page, stickyHeader } from '../components/Layout';
 import { Card, Label, toast } from '../components/ui';
 import { CANDIDATES } from '../lib/languages';
 import { answer, textOf } from '../lib/memoryAI';
@@ -9,7 +9,7 @@ import { navigate, useRoute } from '../lib/router';
 import { getState, updateSettings, useAppState } from '../lib/store';
 import { TranscribeError } from '../lib/transcribe';
 import { useListen } from '../lib/useListen';
-import { say, speak, stopSpeaking } from '../lib/tts';
+import { speak, stopSpeaking } from '../lib/tts';
 import type { Memory } from '../lib/types';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
@@ -43,7 +43,6 @@ export function Ask() {
     if (inCrisis(q)) { // stays on the phone: no Gemini, no memory search, just care and helplines
       setBusy(false);
       setTurns((ts) => [...ts, { id: Date.now(), question: q, text: t('safety.spoken'), matches: [], support: true }]);
-      say(t('safety.spoken'));
       return;
     }
     const local = answer(q, memories);
@@ -77,7 +76,6 @@ export function Ask() {
     }
     setBusy(false);
     setTurns((ts) => [...ts, { id: Date.now(), question: q, text, matches: matches.slice(0, 6) }]);
-    say(text);
   }
 
   async function onMic() {
@@ -103,10 +101,10 @@ export function Ask() {
 
   return (
     <Page className="min-h-[calc(var(--app-h)-112px)] lg:min-h-[calc(100dvh-40px)]">
-      <div>
+      <header className={stickyHeader}>
         <h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('nav.askLong')}</h1>
         <p className="m-0 text-base text-muted lg:text-lg">{t('ask.subtitle')}</p>
-      </div>
+      </header>
 
       <div className="flex flex-col gap-4" aria-live="polite">
         {turns.map((turn) => (

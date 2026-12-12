@@ -70,6 +70,16 @@ export function Chip({ children, tone = 'blue', dashed }: { children: ReactNode;
 }
 
 
+/** A setting that is on or off: its name, an optional note, and a checkbox. */
+export function ToggleRow({ label, note, checked, onChange }: { label: string; note?: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-12 items-center justify-between gap-3">
+      <span className="flex flex-col text-left"><span className="text-[1.0625rem] font-medium">{label}</span>{note && <span className="text-sm text-muted">{note}</span>}</span>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-6 shrink-0 accent-[var(--color-primary)]" />
+    </label>
+  );
+}
+
 export const Label = ({ children }: { children: ReactNode }) => (
   <span className="block text-[0.8125rem] font-bold uppercase tracking-[0.06em] text-muted">{children}</span>
 );
@@ -81,7 +91,7 @@ export const Card = ({ children, className = '' }: { children: ReactNode; classN
 /** The big lavender record button used on Home, Recording and Ask. */
 export function RecordButton({ size = 112, label, onClick, active, icon }: { size?: number; label: string; onClick?: () => void; active?: boolean; icon?: ReactNode }) {
   return (
-    <span className="relative inline-flex" style={{ width: size, height: size }}>
+    <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
       {active && <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden />}
       <button onClick={onClick} aria-label={label} title={label}
         className="press relative inline-flex size-full items-center justify-center rounded-full text-white bg-primary shadow-[0_0_0_14px_var(--color-lav-soft),0_18px_40px_rgba(91,46,229,0.28)] cursor-pointer">

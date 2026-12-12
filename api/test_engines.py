@@ -217,7 +217,7 @@ def test_quiet_speech_is_not_dropped_as_silence(monkeypatch):
 
 def test_overlong_audio_is_rejected_before_decoding():
     r = client.post("/api/transcribe", json={"audio": b64(np.zeros(16000 * (engines.MAX_AUDIO_S + 1)))})
-    assert r.status_code == 400 and "longer" in r.json()["detail"]
+    assert r.status_code == 413 and "longer" in r.json()["detail"]
 
 
 def test_busy_server_sheds_load_with_503(monkeypatch):
@@ -339,7 +339,7 @@ def test_browser_opus_is_decoded_to_16k_and_much_smaller_than_wav():
 def test_compressed_decode_bomb_is_stopped_while_decoding(monkeypatch):
     monkeypatch.setattr(engines, "MAX_AUDIO_S", 2)
     r = client.post("/api/transcribe", json={"audio": base64.b64encode(opus_webm(np.zeros(48000 * 3))).decode()})
-    assert r.status_code == 400 and "longer" in r.json()["detail"]
+    assert r.status_code == 413 and "longer" in r.json()["detail"]
 
 
 def test_clip_transcribe_makes_no_gemini_call_and_passes_context(monkeypatch):

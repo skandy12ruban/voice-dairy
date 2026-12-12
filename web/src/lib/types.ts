@@ -1,4 +1,4 @@
-export type Engine = 'wispr' | 'local' | 'browser' | 'typed';
+export type Engine = 'wispr' | 'local' | 'device' | 'browser' | 'typed';
 
 export type FollowUp = { question: string; answer: string; audioId?: string };
 
@@ -38,14 +38,16 @@ export type Settings = {
   appLang: string;
   textSize: 'md' | 'lg' | 'xl';
   theme: 'light' | 'dark';
-  readAloud: boolean;
   handsFree: boolean;
   diaryStyle: boolean; // ruled-paper look for live text and saved memories
   userName: string;
   asked: number;
   helpfulYes: number;
   helpfulNo: number;
-  pinHash?: string; // "salt:sha256" of the 4-digit PIN for hidden memories
+  pinHash?: string; // "salt:sha256" of the 4-digit PIN for hidden memories and the app lock
+  voice?: 'dhvani' | 'device'; // who reads aloud: DhVaani (the phone's voice if it can't be reached), or the phone's voice
+  appLock?: boolean; // ask for Face ID / fingerprint or the PIN to open the app
+  dailyReminder?: string; // "HH:MM": a phone notification every day to tell the diary about the day
 };
 
 export type Draft = { audioId: string; durationSec: number; createdAt: string };
@@ -53,7 +55,7 @@ export type Draft = { audioId: string; durationSec: number; createdAt: string };
 export type TranscribeResult = {
   text: string;
   detectedLanguage: string | null;
-  engine: 'wispr' | 'local';
+  engine: 'wispr' | 'local' | 'device'; // device: whisper.cpp on the phone, when the server can't be reached
   words: { w: string; p: number }[];
   silent: boolean;
   languageProb?: number;

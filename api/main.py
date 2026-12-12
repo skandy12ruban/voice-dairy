@@ -65,7 +65,7 @@ def transcribe(body: TranscribeIn):
     try:
         return engines.transcribe(audio, langs, body.prefer, body.context)
     except engines.AudioError as e:
-        raise HTTPException(400, str(e))
+        raise HTTPException(413 if isinstance(e, engines.AudioTooLong) else 400, str(e))
     finally:
         busy.release()
 
