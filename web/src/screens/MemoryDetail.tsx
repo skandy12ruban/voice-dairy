@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, UserRound, Volume2, WifiOff } from 'lucide-react';
+import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, UserRound, Volume2, WifiOff } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
@@ -21,6 +21,7 @@ import { Photos } from '../components/Photos';
 import { SupportCard } from '../components/SupportCard';
 import { inCrisis } from '../lib/safety';
 import { toB64 } from '../lib/backup';
+import { memoryToMessage } from '../lib/shareText';
 
 const LocationPicker = lazy(() => import('../components/LocationPicker')); // Leaflet loads only when opened
 
@@ -139,11 +140,22 @@ export function MemoryDetail({ id }: { id: string }) {
     toast(t(status === 'archived' ? 'detail.archivedToast' : status === 'hidden' ? 'detail.hiddenToast' : 'detail.restoredToast'));
   };
 
+  // The phone's share sheet (WhatsApp, Messages, Telegram...); browsers without one get the text copied.
+  const share = async () => {
+    const text = memoryToMessage(m, locale, t('detail.shareFooter'));
+    try {
+      if (Capacitor.isNativePlatform()) await Share.share({ text });
+      else if (navigator.share) await navigator.share({ text });
+      else { await navigator.clipboard.writeText(text); toast(t('detail.copied')); }
+    } catch { /* the share sheet was closed */ }
+  };
+
   return (
     <div className="fade-in mx-auto flex w-full max-w-[760px] flex-col gap-4 px-5 pt-10 pb-8 sm:px-8">
       <div className={`${stickyHeader} flex items-center justify-between`}>
         <IconButton label={t('c.back')} onClick={() => history.length > 1 ? history.back() : navigate('/memories')}><ChevronLeft aria-hidden /></IconButton>
         <div className="flex gap-2">
+          {!editing && <IconButton label={t('detail.share')} onClick={share}><Share2 aria-hidden /></IconButton>}
           <IconButton label={t('detail.favourite')} aria-pressed={m.favourite} onClick={() => updateMemory(m.id, { favourite: !m.favourite })}
             className={m.favourite ? 'border-0 bg-peach text-peach-ink' : ''}><Heart fill={m.favourite ? 'currentColor' : 'none'} aria-hidden /></IconButton>
           {editing ? <Button size="sm" variant="primary" onClick={saveEdit}>{t('c.save')}</Button>

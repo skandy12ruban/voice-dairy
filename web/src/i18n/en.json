@@ -392,5 +392,8 @@
   "lock.reasonReset": "Reset your PIN",
   "lock.resetNeedsUnlock": "The PIN can only be reset after unlocking with Face ID, Touch ID or fingerprint. Without them, the only way is to erase the app and start again.",
   "pin.bioReason": "See your hidden memories",
-  "lock.touchId": "Unlock with Touch ID"
+  "lock.touchId": "Unlock with Touch ID",
+  "detail.share": "Share",
+  "detail.shareFooter": "Shared from my Voice Diary",
+  "detail.copied": "Copied. Paste it in any chat."
 }
