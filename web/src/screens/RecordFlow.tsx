@@ -69,6 +69,7 @@ export function RecordFlow() {
   const liveRef = useRef<Live | null>(null);
   // What the phone/browser recognizer heard for the latest recording; used when the speech server can't be reached.
   const heardRef = useRef<Promise<string>>(Promise.resolve(''));
+  const draftSaved = useRef<Promise<void>>(Promise.resolve());
   const locRef = useRef<Memory['location']>(undefined);
   const started = useRef(false);
   const voice = useListen();
@@ -136,7 +137,7 @@ export function RecordFlow() {
     if (!res) return;
     const id = newId();
     setStep('processing'); setStage(0);
-    putAudio(id, res.blob)
+    draftSaved.current = putAudio(id, res.blob)
       .then(() => setDraft({ audioId: id, durationSec: res.durationSec, createdAt: new Date().toISOString() }))
       .catch(() => { /* storage full: still transcribe */ });
     setAudio({ id, blob: res.blob, durationSec: res.durationSec });
@@ -155,6 +156,8 @@ export function RecordFlow() {
       setText(r.text); setWords(r.words); setDetected(r.detectedLanguage);
       setEngine(r.fallbackReason ? 'fallback' : r.engine);
       const p = checkVoice(r, s.peak, s.avgRms);
+      // Nothing said: don't keep it as an "unfinished memory" to resume (awaited, so a late draft save can't bring it back).
+      if (p === 'silence') draftSaved.current.then(discardDraft);
       if (p) setProblem(p);
       else { setEditing(false); setStep('confirm'); }
     } catch (e) {

@@ -116,10 +116,11 @@ export function useRecorder() {
         x.peak = Math.max(x.peak, pk); x.rmsSum += rms; x.rmsN++;
         const elapsedMs = now - x.startedAt - x.pausedMs;
         if (x.auto && !x.fired) {
-          // Noise floor from the first half second; speech is clearly louder than it.
-          if (elapsedMs < 500) { x.floor = (x.floor * x.floorN + rms) / ++x.floorN; }
-          else {
-            if (rms > Math.max(0.02, Math.min(x.floor, 0.03) * 3)) { x.heard = true; x.lastVoice = now; }
+          // Noise floor = the quietest recent frame (the gaps between words), rising ~12%/s. Taken from the first 0.5 s only, it
+          // was the speaker's own voice when they talked straight away (threshold 0.09 vs speech ~0.04): cut off mid-sentence at ~7 s.
+          x.floor = x.floorN++ ? Math.min(rms, x.floor * 1.002) : rms;
+          if (elapsedMs >= 500) {
+            if (rms > Math.max(0.006, x.floor * 2)) { x.heard = true; x.lastVoice = now; }
             const a = x.auto;
             const quietAfterSpeech = x.heard && a.silenceMs && now - x.lastVoice > a.silenceMs;
             const neverSpoke = !x.heard && a.noSpeechMs && elapsedMs > a.noSpeechMs;
