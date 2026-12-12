@@ -39,7 +39,7 @@ export function useRecorder() {
     stream: null as MediaStream | null, rec: null as MediaRecorder | null, ctx: null as AudioContext | null,
     chunks: [] as Blob[], raf: 0, startedAt: 0, pausedMs: 0, pauseStart: 0,
     peak: 0, rmsSum: 0, rmsN: 0, lastBar: 0,
-    auto: null as AutoStop | null, heard: false, lastVoice: 0, floor: 0, floorN: 0, fired: false,
+    auto: null as AutoStop | null, heard: false, lastVoice: 0, floor: Infinity, fired: false,
     starting: false, // a second tap while the permission prompt is open must not open a second mic
     gen: 0, // bumped by cleanup, so a start still waiting for mic permission knows it was cancelled
     seg: null as MediaRecorder | null, segStart: 0, segPaused0: 0, segSum: 0, segN: 0,
@@ -82,7 +82,7 @@ export function useRecorder() {
     x.starting = false;
     // Mic lost mid-recording (Bluetooth dropped, another app took it): end the turn as if they had gone quiet.
     stream.getAudioTracks().forEach((t) => { t.onended = () => { if (x.auto && !x.fired) { x.fired = true; x.auto.onAuto(x.heard); } }; });
-    Object.assign(x, { stream, chunks: [], peak: 0, rmsSum: 0, rmsN: 0, pausedMs: 0, startedAt: performance.now(), auto: auto ?? null, heard: false, floor: 0, floorN: 0, fired: false });
+    Object.assign(x, { stream, chunks: [], peak: 0, rmsSum: 0, rmsN: 0, pausedMs: 0, startedAt: performance.now(), auto: auto ?? null, heard: false, floor: Infinity, fired: false });
     const ctx = new AudioContext();
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
@@ -118,7 +118,7 @@ export function useRecorder() {
         if (x.auto && !x.fired) {
           // Noise floor = the quietest recent frame (the gaps between words), rising ~12%/s. Taken from the first 0.5 s only, it
           // was the speaker's own voice when they talked straight away (threshold 0.09 vs speech ~0.04): cut off mid-sentence at ~7 s.
-          x.floor = x.floorN++ ? Math.min(rms, x.floor * 1.002) : rms;
+          x.floor = Math.min(rms, x.floor * 1.002);
           if (elapsedMs >= 500) {
             if (rms > Math.max(0.006, x.floor * 2)) { x.heard = true; x.lastVoice = now; }
             const a = x.auto;

@@ -11,8 +11,9 @@ import argparse, base64, io, json, re, shutil, statistics, subprocess, sys, time
 from datetime import date, timedelta
 from pathlib import Path
 
+from metrics import PUNCT, cer, edits, norm, wer
+
 HERE = Path(__file__).parent
-PUNCT = re.compile(r"[.,!?;:\"'()…“”‘’।॥\-]")
 # Same blocks the server checks (api/engines.py SCRIPTS); kept here so the eval needs no server code.
 BLOCK = {"ta": "஀-௿", "hi": "ऀ-ॿ", "mr": "ऀ-ॿ", "te": "ఀ-౿",
          "kn": "ಀ-೿", "ml": "ഀ-ൿ", "bn": "ঀ-৿"}
@@ -28,31 +29,6 @@ def post(base, path, body, timeout=90):
             return json.load(r), time.monotonic() - t, None
     except Exception as e:  # HTTP 4xx/5xx, timeout: the app would fall back; counted as a failure here
         return None, time.monotonic() - t, f"{type(e).__name__}: {getattr(e, 'code', '')}".strip(": ")
-
-
-def edits(a, b):
-    """Levenshtein distance between two sequences."""
-    prev = list(range(len(b) + 1))
-    for i, x in enumerate(a, 1):
-        cur = [i]
-        for j, y in enumerate(b, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
-        prev = cur
-    return prev[-1]
-
-
-def norm(s):
-    return PUNCT.sub(" ", s.lower()).split()
-
-
-def wer(ref, hyp):
-    r = norm(ref)
-    return edits(r, norm(hyp)) / max(len(r), 1)
-
-
-def cer(ref, hyp):
-    r = "".join(norm(ref))
-    return edits(r, "".join(norm(hyp))) / max(len(r), 1)
 
 
 def script_problem(texts, lang):

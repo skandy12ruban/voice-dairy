@@ -2,10 +2,10 @@ import { Suspense, lazy, useMemo, useState } from 'react';
 import { BookOpen, ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page, stickyHeader } from '../components/Layout';
-import { EmotionChip, Label } from '../components/ui';
+import { Button, EmotionChip, Label } from '../components/ui';
 import { MemoryThumb } from '../components/Photos';
 import { EMOTIONS, searchText, textOf } from '../lib/memoryAI';
-import { useRoute } from '../lib/router';
+import { navigate, useRoute } from '../lib/router';
 import { useAppState } from '../lib/store';
 import { useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
@@ -72,9 +72,9 @@ export function Memories() {
   const timeline = (
     <section className="flex min-w-0 flex-col gap-4" aria-label={t('mem.timeline')}>
       {settings.diaryStyle && memories.length > 0 && (
-        <a href="#/book" className="press flex min-h-14 items-center justify-center gap-2 rounded-[18px] bg-primary px-5 text-[1.0625rem] font-bold text-on-primary no-underline">
+        <Button variant="primary" onClick={() => navigate('/book')}>
           <BookOpen size={20} aria-hidden />{t('book.open')}
-        </a>
+        </Button>
       )}
       <WeekStrip memories={memories} locale={locale} label={t('mem.thisWeek')}
         onPick={(d) => { const day = new Date(d); setMonth(new Date(day.getFullYear(), day.getMonth(), 1)); setSelectedDay(d); setTab('calendar'); }} />

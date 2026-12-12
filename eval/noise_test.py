@@ -3,28 +3,16 @@
 Runs inside the api container (uses engines.py directly, no HTTP):
     docker compose cp eval api:/app/eval && docker compose exec api python eval/noise_test.py
 """
-import io, json, re, sys, time
+import io, json, sys, time
 from pathlib import Path
 
 import av
 import numpy as np
 
-sys.path.insert(0, "/app")
-import engines  # noqa: E402
-
 HERE = Path(__file__).parent
-PUNCT = re.compile(r"[.,!?;:\"'()…“”‘’।॥\-]")
-
-
-def cer(ref, hyp):  # same as run_eval.cer (not imported: run_eval needs Python 3.12, the api image has older)
-    r, h = "".join(PUNCT.sub(" ", ref.lower()).split()), "".join(PUNCT.sub(" ", hyp.lower()).split())
-    prev = list(range(len(h) + 1))
-    for i, x in enumerate(r, 1):
-        cur = [i]
-        for j, y in enumerate(h, 1):
-            cur.append(min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (x != y)))
-        prev = cur
-    return prev[-1] / max(len(r), 1)
+sys.path[:0] = ["/app", str(HERE)]
+import engines  # noqa: E402
+from metrics import cer  # noqa: E402
 
 LANGS = ["ta", "en", "hi", "te", "kn", "bn", "mr"]  # web/src/lib/languages.ts CANDIDATES
 rng = np.random.default_rng(0)
@@ -74,7 +62,6 @@ def main():
         "quiet": lambda x: x * 0.02 / max(np.max(np.abs(x)), 1e-6),  # far from the phone
     }
     prefer_modes = sys.argv[1:] or ["none", "lang"]
-    rows = []
     for cond, f in conds.items():
         for mode in prefer_modes:
             errs, wrong, empty, secs = [], 0, 0, 0.0
@@ -90,9 +77,7 @@ def main():
                 empty += r["silent"]
                 if "-v" in sys.argv or e > 0.5:
                     print(f"  {cond:15} {mode:4} {cid:16} lang={r['detectedLanguage']} p={r.get('languageProb')} cer={e:.2f} {r['text'][:70]!r}", flush=True)
-            rows.append((cond, mode, np.mean(errs), wrong, empty, secs / len(clips)))
             print(f"{cond:15} prefer={mode:4} CER={np.mean(errs):.2f} wrongLang={wrong}/{len(clips)} empty={empty} avg={secs/len(clips):.1f}s", flush=True)
-    return rows
 
 
 if __name__ == "__main__":

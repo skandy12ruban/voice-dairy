@@ -16,6 +16,7 @@ bad = missed = 0
 for _ in range(n):
     for lang, text, keep, swap in CASES:
         out = engines.english_in_latin({"text": text, "detectedLanguage": lang, "words": []})["text"]
-        bad += sum(k not in out for k in keep); missed += sum(s in out for s in swap)
-        if any(k not in out for k in keep): print("WRONG SWAP:", out)
+        wrong = sum(k not in out for k in keep)
+        bad += wrong; missed += sum(s in out for s in swap)
+        if wrong: print("WRONG SWAP:", out)
 print(f"runs={n} wrong swaps={bad} missed English words={missed}")

@@ -119,7 +119,10 @@ export function RecordFlow() {
     // 5 s measured as accurate as 10 s (0.97 vs script); 4 s dropped to 0.87 and 3 s to 0.52, so don't go lower.
     const quiet = getState().settings.handsFree ? { silenceMs: 3_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
     if (await rec.start({ ...quiet, maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
-      liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => setLive({ f: f.trim(), i: i.trim() }));
+      liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => {
+        f = f.trim(); i = i.trim();
+        setLive((l) => (l.f === f && l.i === i ? l : { f, i })); // same object: React skips the re-render
+      });
       // Asked only once the mic is granted: one prompt at a time, and on Android two overlapping prompts crash
       // Capacitor (its web view keeps a single pending permission callback). Fetched while the person talks;
       // denied or slow just means no pin.

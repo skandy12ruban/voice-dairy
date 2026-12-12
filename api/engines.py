@@ -205,8 +205,8 @@ def pick_language(allowed: list[tuple[str, float]], fallback: tuple[str, float],
     if prefer == "ta" and p.get("en", 0) > p.get("ta", 0) and (lang == "en" or prob < PREFER_BELOW):
         return "en", p["en"]
     # The speaker's language so far wins over an unsure guess; a confident different language (they switched) still wins.
-    if prefer and lang != prefer and prob < PREFER_BELOW and any(l == prefer for l, _ in allowed):
-        return prefer, dict(allowed)[prefer]
+    if prefer and lang != prefer and prob < PREFER_BELOW and prefer in p:
+        return prefer, p[prefer]
     return lang, prob
 
 

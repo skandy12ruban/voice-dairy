@@ -4,35 +4,38 @@ import { useT } from '../i18n';
 import { Button, IconButton } from '../components/ui';
 import { DiaryPage } from '../components/DiaryPage';
 import { usePhotoUrls } from '../components/Photos';
-import { textOf } from '../lib/memoryAI';
+import { sentences, textOf } from '../lib/memoryAI';
+import { audio } from '../lib/tts';
 import { navigate } from '../lib/router';
 import { useAppState } from '../lib/store';
 import type { Memory } from '../lib/types';
 
-let audio: AudioContext | undefined;
+let noise: AudioBuffer | undefined;
 /** A soft paper rustle made from filtered noise, so no sound file has to ship. */
 function flipSound() {
   try {
-    audio ??= new AudioContext();
-    const len = Math.floor(audio.sampleRate * 0.35);
-    const buf = audio.createBuffer(1, len, audio.sampleRate);
-    const d = buf.getChannelData(0);
-    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / len) ** 2;
-    const src = audio.createBufferSource();
-    const filter = Object.assign(audio.createBiquadFilter(), { type: 'bandpass' });
-    filter.frequency.setValueAtTime(1800, audio.currentTime);
-    filter.frequency.linearRampToValueAtTime(4500, audio.currentTime + 0.3);
-    const gain = audio.createGain();
+    const ac = audio(); // shared with read-aloud: sets the iOS loudspeaker session and resumes a suspended context
+    if (!noise) {
+      const len = Math.floor(ac.sampleRate * 0.35);
+      noise = ac.createBuffer(1, len, ac.sampleRate);
+      const d = noise.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.sin((Math.PI * i) / len) ** 2;
+    }
+    const src = ac.createBufferSource();
+    const filter = Object.assign(ac.createBiquadFilter(), { type: 'bandpass' });
+    filter.frequency.setValueAtTime(1800, ac.currentTime);
+    filter.frequency.linearRampToValueAtTime(4500, ac.currentTime + 0.3);
+    const gain = ac.createGain();
     gain.gain.value = 0.25;
-    src.buffer = buf;
-    src.connect(filter).connect(gain).connect(audio.destination);
+    src.buffer = noise;
+    src.connect(filter).connect(gain).connect(ac.destination);
     src.start();
   } catch { /* no audio: the page still turns */ }
 }
 
 /** Sentences, with the photos spread between them, alternating sides. */
 export function pieces(text: string, photos: number) {
-  const parts = text.split(/(?<=[.!?।])\s+/).filter(Boolean);
+  const parts = sentences(text);
   const at = Array.from({ length: photos }, (_, k) => Math.floor(((k + 1) * parts.length) / (photos + 1)));
   return parts.flatMap((s, i) => [...at.flatMap((p, k) => (p === i ? [{ photo: k }] : [])), { text: s }]);
 }
@@ -116,8 +119,7 @@ export function DiaryBook({ id }: { id?: string }) {
             <div className="diary-cover">
               <span className="diary-cover-label">
                 <span className="text-[1.75rem] leading-tight font-bold">{settings.userName ? t('book.coverTitle', { name: settings.userName }) : t('book.coverTitleNoName')}</span>
-                <span className="text-base opacity-80">{[pages[0], pages[pages.length - 1]].map((p) => new Date(p.memoryDate).toLocaleDateString(locale, { month: 'short', year: 'numeric' }))
-                  .filter((s, i, a) => a.indexOf(s) === i).join(' – ')}</span>
+                <span className="text-base opacity-80">{[...new Set([pages[0], pages[pages.length - 1]].map((p) => new Date(p.memoryDate).toLocaleDateString(locale, { month: 'short', year: 'numeric' })))].join(' – ')}</span>
               </span>
               <span className="text-base opacity-80">{t('book.coverHint')}</span>
             </div>

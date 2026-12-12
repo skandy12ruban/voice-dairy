@@ -53,7 +53,7 @@ export function setAudioSession(type: 'auto' | 'playback') {
   if (s && s.type !== type) s.type = type;
 }
 
-function audio() {
+export function audio() {
   setAudioSession('playback');
   if (!ctx) ctx = new AudioContext();
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
