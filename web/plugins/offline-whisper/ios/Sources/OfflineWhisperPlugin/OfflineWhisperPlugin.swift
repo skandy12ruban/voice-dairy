@@ -51,7 +51,7 @@ public class OfflineWhisperPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownlo
 
     @objc func status(_ call: CAPPluginCall) {
         let state = downloadCall != nil ? "downloading" : FileManager.default.fileExists(atPath: modelPath.path) ? "ready" : "missing"
-        call.resolve(["state": state, "bytes": Self.modelBytes])
+        call.resolve(["state": state])
     }
 
     @objc func download(_ call: CAPPluginCall) {
@@ -184,6 +184,7 @@ public class OfflineWhisperPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownlo
                     }
                     segments.append(["noSpeech": Double(whisper_full_get_segment_no_speech_prob(ctx, s)), "tokens": tokens])
                 }
+                self.samples = [] // up to ~15 MB for a 4-minute clip: not kept until the next one
                 call.resolve(["segments": segments])
             } catch {
                 call.reject(error.localizedDescription)
@@ -231,6 +232,7 @@ public class OfflineWhisperPlugin: CAPPlugin, CAPBridgedPlugin, URLSessionDownlo
         reader.add(output)
         guard reader.startReading() else { throw reader.error ?? err("Could not read the recording") }
         var out: [Float] = []
+        out.reserveCapacity(Int(CMTimeGetSeconds(asset.duration) * 16000) + 16000) // one allocation, not one per chunk
         while let buffer = output.copyNextSampleBuffer() {
             guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
             let length = CMBlockBufferGetDataLength(block)

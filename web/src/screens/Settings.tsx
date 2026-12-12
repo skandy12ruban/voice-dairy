@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KeyRound, ShieldCheck } from 'lucide-react';
 import { type Key, useT } from '../i18n';
-import { Button, Card, ConfirmSheet, Label, toast } from '../components/ui';
+import { Button, Card, ConfirmSheet, Label, ToggleRow, toast } from '../components/ui';
 import { stickyHeader } from '../components/Layout';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
 import { deleteAll, startOver, updateSettings, useAppState } from '../lib/store';
@@ -99,14 +99,8 @@ export function Settings() {
           <Seg label={t('set.theme')} value={settings.theme} onChange={(v) => updateSettings({ theme: v })}
             options={[{ v: 'light', label: t('set.light') }, { v: 'dark', label: t('set.dark') }]} />
         </div>
-        <label className="flex min-h-12 items-center justify-between gap-3">
-          <span className="flex flex-col"><span className="text-[1.0625rem] font-medium">{t('set.handsFree')}</span><span className="text-sm text-muted">{t('set.handsFreeNote')}</span></span>
-          <input type="checkbox" checked={settings.handsFree} onChange={(e) => updateSettings({ handsFree: e.target.checked })} className="size-6 shrink-0 accent-[var(--color-primary)]" />
-        </label>
-        <label className="flex min-h-12 items-center justify-between gap-3">
-          <span className="text-[1.0625rem] font-medium">{t('set.readAloud')}</span>
-          <input type="checkbox" checked={settings.readAloud} onChange={(e) => updateSettings({ readAloud: e.target.checked })} className="size-6 accent-[var(--color-primary)]" />
-        </label>
+        <ToggleRow label={t('set.handsFree')} note={t('set.handsFreeNote')} checked={settings.handsFree} onChange={(on) => updateSettings({ handsFree: on })} />
+        <ToggleRow label={t('set.readAloud')} checked={settings.readAloud} onChange={(on) => updateSettings({ readAloud: on })} />
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">

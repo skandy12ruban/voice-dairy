@@ -5,10 +5,8 @@ import { hasPin } from '../lib/pin';
 import { setDailyReminder } from '../lib/reminders';
 import { updateSettings, useAppState } from '../lib/store';
 import { PinSheet } from './PinSheet';
-import { toast } from './ui';
+import { ToggleRow, toast } from './ui';
 
-const row = 'flex min-h-12 items-center justify-between gap-3';
-const check = 'size-6 shrink-0 accent-[var(--color-primary)]';
 
 /** App lock and the daily reminder: on the onboarding setup step and in Settings. Changes apply at once. */
 export function LockAndReminder() {
@@ -32,21 +30,10 @@ export function LockAndReminder() {
 
   return (
     <>
-      <label className={row}>
-        <span className="flex flex-col text-left">
-          <span className="text-[1.0625rem] font-medium">{t('set.lock')}</span>
-          <span className="text-sm text-muted">{t(bio === 'face' ? 'set.lockNoteFace' : bio === 'none' ? 'set.lockNotePin' : 'set.lockNoteBio')}</span>
-        </span>
-        <input type="checkbox" checked={!!settings.appLock} onChange={(e) => setLock(e.target.checked)} className={check} />
-      </label>
-      <label className={row}>
-        <span className="flex flex-col text-left">
-          <span className="text-[1.0625rem] font-medium">{t('set.daily')}</span>
-          <span className="text-sm text-muted">{t('set.dailyNote')}</span>
-        </span>
-        <input type="checkbox" checked={!!settings.dailyReminder} onChange={(e) => remind(e.target.checked ? time : null)} className={check} />
-      </label>
-      <label className={row}>
+      <ToggleRow label={t('set.lock')} note={t(bio === 'face' ? 'set.lockNoteFace' : bio === 'none' ? 'set.lockNotePin' : 'set.lockNoteBio')}
+        checked={!!settings.appLock} onChange={setLock} />
+      <ToggleRow label={t('set.daily')} note={t('set.dailyNote')} checked={!!settings.dailyReminder} onChange={(on) => remind(on ? time : null)} />
+      <label className="flex min-h-12 items-center justify-between gap-3">
         <span className="text-[1.0625rem] font-medium">{t('set.dailyTime')}</span>
         <input type="time" value={time} required aria-label={t('set.dailyTime')}
           onChange={(e) => { if (!e.target.value) return; setTime(e.target.value); if (settings.dailyReminder) void remind(e.target.value); }}

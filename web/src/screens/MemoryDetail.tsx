@@ -140,14 +140,12 @@ export function MemoryDetail({ id }: { id: string }) {
     toast(t(status === 'archived' ? 'detail.archivedToast' : status === 'hidden' ? 'detail.hiddenToast' : 'detail.restoredToast'));
   };
 
-  // The phone's share sheet (WhatsApp, Messages, Telegram...); browsers without one get the text copied.
+  // The phone's share sheet (WhatsApp, Messages, Telegram...; the plugin uses navigator.share in browsers);
+  // a browser without one gets the text copied.
   const share = async () => {
     const text = memoryToMessage(m, locale, t('detail.shareFooter'));
-    try {
-      if (Capacitor.isNativePlatform()) await Share.share({ text });
-      else if (navigator.share) await navigator.share({ text });
-      else { await navigator.clipboard.writeText(text); toast(t('detail.copied')); }
-    } catch { /* the share sheet was closed */ }
+    if (!(await Share.canShare()).value) return navigator.clipboard.writeText(text).then(() => toast(t('detail.copied')));
+    await Share.share({ text }).catch(() => {}); // rejects when the share sheet is closed
   };
 
   return (

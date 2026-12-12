@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { useT } from '../i18n';
 import { checkPin, hasPin, isPin, resetPin, setPin, unlockByBiometric, waitSeconds } from '../lib/pin';
-import { biometry, verifyBiometric } from '../lib/appLock';
+import { verifyBiometric } from '../lib/appLock';
 import { getState } from '../lib/store';
 import { Button, Sheet, toast } from './ui';
 
@@ -21,7 +21,7 @@ export function PinSheet({ open, onClose, onUnlock, create = false, onForgot, bi
   useEffect(() => {
     if (!open || !biometric || creating) return;
     void (async () => {
-      if ((await biometry()) !== 'none' && (await verifyBiometric(t('pin.bioReason'), t('lock.usePin')))) { unlockByBiometric(); onUnlock(); }
+      if (await verifyBiometric(t('pin.bioReason'), t('lock.usePin'))) { unlockByBiometric(); onUnlock(); } // false without Face ID / fingerprint
     })();
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 

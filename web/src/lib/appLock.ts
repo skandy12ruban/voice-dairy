@@ -10,10 +10,11 @@ const Bio = registerPlugin<{
   verify(o: { reason: string; cancel: string }): Promise<{ ok: boolean }>;
 }>('BiometricUnlock');
 
-export async function biometry(): Promise<Biometry> {
-  if (!Capacitor.isPluginAvailable('BiometricUnlock')) return 'none';
-  try { return (await Bio.available()).type; } catch { return 'none'; }
-}
+// Asked once: what the phone has doesn't change while the app runs (Settings, the lock screen and PIN sheets ask).
+let bioType: Promise<Biometry> | undefined;
+export const biometry = () => (bioType ??= Capacitor.isPluginAvailable('BiometricUnlock')
+  ? Bio.available().then((r) => r.type, () => 'none' as const)
+  : Promise.resolve('none' as const));
 /** False when cancelled or not recognised: the lock screen then offers the PIN. */
 export const verifyBiometric = (reason: string, cancel: string) => Bio.verify({ reason, cancel }).then((r) => r.ok, () => false);
 

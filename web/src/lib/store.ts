@@ -146,7 +146,7 @@ export const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.rando
 export async function startOver() {
   wiping = true;
   await clearAudio().catch(() => {});
-  await import('./reminders').then((r) => r.setDailyReminder(null)).catch(() => {}); // a fresh start has no daily reminder
+  await import('./reminders').then((r) => r.cancelAllReminders()).catch(() => {}); // a fresh start has no reminders
   try {
     localStorage.clear();
     sessionStorage.clear();

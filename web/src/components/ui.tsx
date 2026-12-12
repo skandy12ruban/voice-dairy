@@ -70,6 +70,16 @@ export function Chip({ children, tone = 'blue', dashed }: { children: ReactNode;
 }
 
 
+/** A setting that is on or off: its name, an optional note, and a checkbox. */
+export function ToggleRow({ label, note, checked, onChange }: { label: string; note?: string; checked: boolean; onChange: (on: boolean) => void }) {
+  return (
+    <label className="flex min-h-12 items-center justify-between gap-3">
+      <span className="flex flex-col text-left"><span className="text-[1.0625rem] font-medium">{label}</span>{note && <span className="text-sm text-muted">{note}</span>}</span>
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} className="size-6 shrink-0 accent-[var(--color-primary)]" />
+    </label>
+  );
+}
+
 export const Label = ({ children }: { children: ReactNode }) => (
   <span className="block text-[0.8125rem] font-bold uppercase tracking-[0.06em] text-muted">{children}</span>
 );

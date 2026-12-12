@@ -19,6 +19,12 @@ export async function setReminder(r: Reminder, body: string): Promise<boolean> {
   return true;
 }
 
+/** Starting over: every scheduled notification goes, the daily one and those set from memories. */
+export async function cancelAllReminders() {
+  const { notifications } = await LocalNotifications.getPending();
+  if (notifications.length) await LocalNotifications.cancel({ notifications });
+}
+
 const DAILY_ID = 1; // fixed, so a new time replaces the old one
 
 /** Every day at `time` ("HH:MM"), or off with null. False when notifications are not allowed. */

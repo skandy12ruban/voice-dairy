@@ -10,7 +10,7 @@ type RawSegment = { noSpeech: number; tokens: RawToken[] };
 export type ModelState = 'ready' | 'missing' | 'downloading';
 
 interface OfflineWhisperPlugin {
-  status(): Promise<{ state: ModelState; bytes: number }>;
+  status(): Promise<{ state: ModelState }>;
   download(): Promise<void>;
   remove(): Promise<void>;
   load(o: { audio: string }): Promise<{ seconds: number; peak: number }>;
@@ -22,7 +22,7 @@ interface OfflineWhisperPlugin {
 export const OfflineWhisper = registerPlugin<OfflineWhisperPlugin>('OfflineWhisper');
 
 /** True on a phone build that has the plugin (iOS today); browsers never do. */
-export const offlineSupported = () => Capacitor.isPluginAvailable('OfflineWhisper');
+const offlineSupported = () => Capacitor.isPluginAvailable('OfflineWhisper');
 
 export async function modelState(): Promise<ModelState | null> {
   if (!offlineSupported()) return null;
@@ -34,7 +34,7 @@ export async function modelState(): Promise<ModelState | null> {
 const SILENCE_PEAK = 0.005;
 const SHORT_CLIP_S = 2.0;
 const PREFER_BELOW = 0.5;
-export const TANGLISH_PROMPT = 'Tanglish, Tamil words in English letters: romba, nalla, inniki, nethu, saapten, ponen, irundhuchu, kooda, veetla, aachu.';
+const TANGLISH_PROMPT = 'Tanglish, Tamil words in English letters: romba, nalla, inniki, nethu, saapten, ponen, irundhuchu, kooda, veetla, aachu.';
 const TANGLISH_WORDS = new Set([
   'la', 'romba', 'nalla', 'enna', 'inniki', 'innaiku', 'nethu', 'naan', 'nee', 'avan', 'aval', 'amma', 'appa', 'veetla', 'veetu',
   'irundhuchu', 'irukku', 'iruku', 'irundhom', 'pannom', 'pannen', 'pannitom', 'ponom', 'vandhom', 'saapitom', 'sonnaru', 'sonnanga',
