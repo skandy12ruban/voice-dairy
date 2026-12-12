@@ -155,7 +155,6 @@
   "pin.createHint": "You'll need it to unlock your diary and see hidden memories. Keep it somewhere safe.",
   "pin.confirm": "Type the PIN again",
   "pin.enter": "Enter your PIN",
-  "pin.ok": "OK",
   "pin.unlock": "Enter PIN",
   "pin.mismatch": "The PINs didn't match. Choose again.",
   "pin.wrong": "That PIN isn't right. Try again.",
@@ -389,5 +388,7 @@
   "detail.share": "Share",
   "detail.shareFooter": "Shared from my Voice Diary",
   "detail.copied": "Copied. Paste it in any chat.",
-  "lock.unlock": "Unlock"
+  "lock.unlock": "Unlock",
+  "pin.entered": "{n} of 4 digits entered",
+  "pin.delete": "Delete last digit"
 }
