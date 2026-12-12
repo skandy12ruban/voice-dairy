@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, UserRound, Volume2, WifiOff } from 'lucide-react';
+import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, UserRound, WifiOff } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
@@ -11,13 +11,13 @@ import { getAudio } from '../lib/audioDb';
 import { EMOTIONS, textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { deleteMemory, deleteRecording, updateMemory, useAppState } from '../lib/store';
-import { speak } from '../lib/tts';
 import type { Memory, TranscribeResult } from '../lib/types';
 import { CANDIDATES } from '../lib/languages';
 import { TranscribeError, fixScript } from '../lib/transcribe';
 import { transcribeRecording } from '../lib/longAudio';
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
+import { ReadAloud } from '../components/ReadAloud';
 import { Photos } from '../components/Photos';
 import { SupportCard } from '../components/SupportCard';
 import { inCrisis } from '../lib/safety';
@@ -191,19 +191,21 @@ export function MemoryDetail({ id }: { id: string }) {
       <Card className="flex flex-col gap-3 p-4">
         {hasAudio ? <AudioPlayer audioId={m.audioId} onMissing={() => setAudioMissing(true)} />
           : <p className="m-0 text-base text-muted">{t('detail.noRecording')}{m.durationSec ? ` · ${fmtDuration(m.durationSec)}` : ''}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button size="sm" onClick={() => speak(`${m.ai.title}. ${text}`)}><Volume2 size={18} aria-hidden />{t('detail.readText')}</Button>
-          {hasAudio && (
+        {hasAudio && (
+          <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={retxBusy} onClick={retranscribe}>
               {retxBusy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <RotateCcw size={18} aria-hidden />}{t('detail.retx')}
             </Button>
-          )}
-        </div>
+          </div>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-3 p-4">
       <section className="flex flex-col gap-1.5">
-        <Label>{m.editedTranscript && !editing ? t('detail.edited') : t('review.whatYouSaid')}</Label>
+        <div className="flex items-center justify-between gap-2">
+          <Label>{m.editedTranscript && !editing ? t('detail.edited') : t('review.whatYouSaid')}</Label>
+          {!editing && <ReadAloud text={text} />}
+        </div>
         {editing ? (
           <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} aria-label={t('review.whatYouSaid')}
             className="w-full rounded-2xl border-[1.5px] border-line-strong bg-surface p-3.5 text-lg text-ink outline-none focus:border-primary" />

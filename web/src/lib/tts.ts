@@ -1,6 +1,7 @@
 // Read-aloud with DhVaani-0.5. The server streams one WAV per sentence as NDJSON; each plays as soon as it
 // arrives, queued gap-free on one AudioContext. When the server can't be reached, the device's own voice speaks
 // instead (Android: DeviceVoice plugin; browsers: speechSynthesis), only if it has a voice for the text's language.
+import { useSyncExternalStore } from 'react';
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { fromB64 } from './backup';
 import { getState } from './store';
@@ -45,6 +46,10 @@ let session = 0;
 let controller: AbortController | null = null;
 let sources: AudioBufferSourceNode[] = [];
 let waiters: (() => void)[] = [];
+let speaking: string | null = null; // the text being read, so its button can show "stop"
+const listeners = new Set<() => void>();
+const setSpeaking = (v: string | null) => { speaking = v; listeners.forEach((l) => l()); };
+export const useSpeaking = () => useSyncExternalStore((l) => (listeners.add(l), () => listeners.delete(l)), () => speaking);
 
 /** iOS WebKit (17+): after the mic is used, the session stays "play-and-record" (call audio: quiet, often the earpiece).
  *  'playback' before speaking restores the loudspeaker; 'auto' before recording lets getUserMedia switch it back. */
@@ -68,6 +73,7 @@ export function stopSpeaking() {
   sources = [];
   waiters.forEach((w) => w());
   waiters = [];
+  setSpeaking(null);
   if (Capacitor.getPlatform() === 'android') DeviceVoice.stop().catch(() => {});
   else if (typeof window !== 'undefined') window.speechSynthesis?.cancel();
 }
@@ -78,9 +84,11 @@ export async function speak(text: string): Promise<void> {
   stopSpeaking();
   if (!text.trim()) return;
   const mine = ++session;
+  setSpeaking(text);
   // Unreachable server, an error status, or a web page instead of a voice stream (no server configured) all play nothing.
-  const played = await playServer(text, mine).catch(() => 0);
+  const played = getState().settings.voice === 'device' ? 0 : await playServer(text, mine).catch(() => 0);
   if (!played) await deviceSpeak(text, mine);
+  if (mine === session) setSpeaking(null);
 }
 
 /** Streams the server's voice and resolves with how many clips played, once the last one ends. */
@@ -136,9 +144,6 @@ async function playServer(text: string, mine: number): Promise<number> {
   await last;
   return played;
 }
-
-/** Prompts the app speaks on its own follow the Read aloud setting; buttons the user taps call speak() directly. */
-export const say = (text: string) => (getState().settings.readAloud ? speak(text) : Promise.resolve());
 
 export type VoiceStatus = 'ready' | 'loading' | 'starting' | 'error' | 'offline';
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyRound, ShieldCheck } from 'lucide-react';
+import { ChevronDown, KeyRound, ShieldCheck } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Button, Card, ConfirmSheet, Label, ToggleRow, toast } from '../components/ui';
 import { stickyHeader } from '../components/Layout';
@@ -15,6 +15,8 @@ import { type ModelState, OfflineWhisper, modelState } from '../lib/offlineAsr';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
 import { download } from './MemoryDetail';
 import { memoryToText } from '../lib/shareText';
+
+const PRIVACY = ['set.privacy1', 'set.privacy2', 'set.privacy3', 'set.privacy4', 'set.privacy5', 'set.privacy6'] as const;
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string; style?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
@@ -38,6 +40,7 @@ export function Settings() {
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   const [password, setPassword] = useState<'make' | { file: Parameters<typeof decrypt>[0] } | null>(null);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const [pinStep, setPinStep] = useState<{ then: () => void } | 'change' | 'new' | null>(null);
   const unlocked = useUnlocked();
   // Exports hold the hidden memories, so they need the PIN first; otherwise anyone holding the phone could read them out.
@@ -101,7 +104,6 @@ export function Settings() {
             options={[{ v: 'light', label: t('set.light') }, { v: 'dark', label: t('set.dark') }]} />
         </div>
         <ToggleRow label={t('set.handsFree')} note={t('set.handsFreeNote')} checked={settings.handsFree} onChange={(on) => updateSettings({ handsFree: on })} />
-        <ToggleRow label={t('set.readAloud')} checked={settings.readAloud} onChange={(on) => updateSettings({ readAloud: on })} />
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">
@@ -115,6 +117,8 @@ export function Settings() {
         <span className="text-[0.9375rem] text-muted">{t('set.wisprNote')}</span>
         <span className="mt-2"><Label>{t('set.voice')}</Label></span>
         <span className="text-base font-semibold">{voice ? t(`set.voice.${voice}` as Key) : '…'}</span>
+        <Seg label={t('set.readWith')} value={settings.voice ?? 'dhvani'} onChange={(v) => updateSettings({ voice: v })}
+          options={[{ v: 'dhvani', label: t('set.readWith.dhvani') }, { v: 'device', label: t('set.readWith.device') }]} />
         <span className="mt-2"><Label>{t('set.understanding')}</Label></span>
         <span className="text-base font-semibold">{status ? t(`set.understanding.${status.understanding}` as Key) : '…'}</span>
       </Card>
@@ -132,12 +136,12 @@ export function Settings() {
 
       <section className="flex flex-col gap-2 rounded-[20px] bg-sage p-4 text-sage-ink">
         <span className="flex items-center gap-2 text-[1.0625rem] font-bold"><ShieldCheck size={20} aria-hidden />{t('set.privacyTitle')}</span>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy1')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy2')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy3')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy4')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy5')}</p>
-        <p className="m-0 text-[0.9375rem]">{t('set.privacy6')}</p>
+        {/* The headline point; the rest on request, so the page isn't a wall of text. */}
+        {(privacyOpen ? PRIVACY : PRIVACY.slice(0, 1)).map((k) => <p key={k} className="m-0 text-[0.9375rem]">{t(k)}</p>)}
+        <button type="button" aria-expanded={privacyOpen} onClick={() => setPrivacyOpen(!privacyOpen)}
+          className="flex min-h-11 cursor-pointer items-center gap-1 self-start bg-transparent text-[0.9375rem] font-semibold text-sage-ink underline">
+          {t(privacyOpen ? 'c.showLess' : 'c.showMore')}<ChevronDown size={18} className={privacyOpen ? 'rotate-180' : ''} aria-hidden />
+        </button>
       </section>
 
       <Card className="flex flex-col gap-2 p-4">

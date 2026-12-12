@@ -38,13 +38,13 @@ export type Settings = {
   appLang: string;
   textSize: 'md' | 'lg' | 'xl';
   theme: 'light' | 'dark';
-  readAloud: boolean;
   handsFree: boolean;
   userName: string;
   asked: number;
   helpfulYes: number;
   helpfulNo: number;
   pinHash?: string; // "salt:sha256" of the 4-digit PIN for hidden memories and the app lock
+  voice?: 'dhvani' | 'device'; // who reads aloud: DhVaani (the phone's voice if it can't be reached), or the phone's voice
   appLock?: boolean; // ask for Face ID / fingerprint or the PIN to open the app
   dailyReminder?: string; // "HH:MM": a phone notification every day to tell the diary about the day
 };

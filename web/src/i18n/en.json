@@ -162,7 +162,6 @@
   "pin.locked": "This memory is hidden. Enter your PIN to see it.",
   "detail.location": "Recorded here (map)",
   "detail.noRecording": "No recording for this memory",
-  "detail.readText": "Read text",
   "detail.edited": "Your edited text",
   "detail.original": "Original transcript",
   "detail.notFound": "This memory doesn't exist anymore.",
@@ -214,7 +213,6 @@
   "set.theme": "Theme",
   "set.light": "Light",
   "set.dark": "Dark",
-  "set.readAloud": "Read prompts aloud",
   "set.engine": "Speech engine",
   "set.engine.wispr": "Wispr Flow is connected.",
   "set.engine.local": "Wispr Flow key not set. Using the built-in speech model on this app's server.",
@@ -268,7 +266,6 @@
   "voice.speakNow": "Answer by voice",
   "voice.done": "I'm done",
   "voice.didntCatch": "Sorry, I didn't catch that. Tap the mic to answer again, or use the buttons.",
-  "confirm.readBack": "I heard:",
   "confirm.voiceShort": "Tap the mic and say “yes” · “no” · “edit”",
   "reflect.voiceShort": "Tap the mic to answer, or say “skip”",
   "reflect.gemini": "Understood by Gemini",
@@ -390,5 +387,11 @@
   "detail.copied": "Copied. Paste it in any chat.",
   "lock.unlock": "Unlock",
   "pin.entered": "{n} of 4 digits entered",
-  "pin.delete": "Delete last digit"
+  "pin.delete": "Delete last digit",
+  "c.stopReading": "Stop reading",
+  "set.readWith": "Read aloud with",
+  "set.readWith.dhvani": "DhVaani",
+  "set.readWith.device": "Phone's voice",
+  "c.showMore": "Show more",
+  "c.showLess": "Show less"
 }

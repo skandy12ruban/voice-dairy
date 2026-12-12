@@ -54,7 +54,6 @@ export function Welcome() {
 
   // Ask out loud too, in the language just detected (t() has already switched to it).
   useEffect(() => {
-    if (phase === 'detected') speak(`${langInfo(settings.speechLang).native}. ${t('welcome.isThisRight')}`);
   }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function onMic() {

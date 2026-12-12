@@ -9,7 +9,7 @@ import { navigate, useRoute } from '../lib/router';
 import { getState, updateSettings, useAppState } from '../lib/store';
 import { TranscribeError } from '../lib/transcribe';
 import { useListen } from '../lib/useListen';
-import { say, speak, stopSpeaking } from '../lib/tts';
+import { speak, stopSpeaking } from '../lib/tts';
 import type { Memory } from '../lib/types';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
@@ -43,7 +43,6 @@ export function Ask() {
     if (inCrisis(q)) { // stays on the phone: no Gemini, no memory search, just care and helplines
       setBusy(false);
       setTurns((ts) => [...ts, { id: Date.now(), question: q, text: t('safety.spoken'), matches: [], support: true }]);
-      say(t('safety.spoken'));
       return;
     }
     const local = answer(q, memories);
@@ -77,7 +76,6 @@ export function Ask() {
     }
     setBusy(false);
     setTurns((ts) => [...ts, { id: Date.now(), question: q, text, matches: matches.slice(0, 6) }]);
-    say(text);
   }
 
   async function onMic() {

@@ -12,13 +12,14 @@ import { type Reminder, setReminder } from '../lib/reminders';
 import { type Live, startLiveSpeech } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
+import { ReadAloud } from '../components/ReadAloud';
 import { CATEGORIES, EMOTIONS, memoryDateFrom, summarize } from '../lib/memoryAI';
 import { useRecorder } from '../lib/recorder';
 import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
 import { createStreamTranscriber } from '../lib/streamTranscribe';
 import { TranscribeError, fixScript, transcribeBlob } from '../lib/transcribe';
-import { say, stopSpeaking } from '../lib/tts';
+import { stopSpeaking } from '../lib/tts';
 import type { AIResult, Engine, FollowUp, Memory } from '../lib/types';
 import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
 
@@ -297,7 +298,7 @@ export function RecordFlow() {
     const intent = intentOf(heard?.text, ['yes', 'no', 'edit']);
     if (intent === 'yes') save();
     else if (intent === 'edit') { setEditing(true); setStep('confirm'); }
-    else if (intent === 'no') { setVoiceMsg(t('review.notSaved')); say(t('review.notSaved')); }
+    else if (intent === 'no') setVoiceMsg(t('review.notSaved'));
     else setVoiceMsg(t('voice.didntCatch'));
   }
 
@@ -307,27 +308,8 @@ export function RecordFlow() {
     if (step === 'reflect' && el && (fuIdx > 0 || answers.length)) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [step, fuIdx, answers.length]);
 
-  // Each step is read aloud. The mic only opens when the person taps it (tap to talk). Leaving the step stops speech.
-  useEffect(() => {
-    let live = true;
-    const talk = async (s: string) => { if (live) await say(s); return live; };
-    (async () => {
-      if (step === 'confirm' && !editing && text.trim()) {
-        if (!(await talk(t('confirm.readBack'))) || !(await talk(text))) return;
-        await talk(t('confirm.title'));
-      } else if (step === 'reflect' && ai && inCrisis(text)) {
-        await talk(t('safety.spoken'));
-      } else if (step === 'reflect' && ai && reminder) {
-        await talk(t('remind.ask', { what: reminder.what, when: remWhen(reminder) }));
-      } else if (step === 'reflect' && ai) {
-        const q = questions[fuIdx];
-        await talk(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`);
-      } else if (step === 'review' && ai) {
-        await talk(`${t('review.ready')} ${t('review.askSave')}`);
-      }
-    })();
-    return () => { live = false; voice.cancel(); stopSpeaking(); };
-  }, [step, editing, fuIdx, remIdx, reminders.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Nothing is read aloud on its own: the speaker icons read on tap. Leaving a step stops speech and the mic.
+  useEffect(() => () => { voice.cancel(); stopSpeaking(); }, [step, editing, fuIdx, remIdx, reminders.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function save() {
     if (!ai) return;
@@ -474,12 +456,15 @@ export function RecordFlow() {
                 <p className="m-0 text-sm text-muted">{t('confirm.wisprTip')}</p>
               </>
             ) : (
-              <p className="m-0 text-[1.375rem] leading-relaxed font-medium">
+              <div className="flex items-start gap-2">
+              <p className="m-0 flex-1 text-[1.375rem] leading-relaxed font-medium">
                 {words.length ? words.map((w, i) => w.p < UNSURE_P ? (
                   <button key={i} onClick={() => { setFixIdx(i); setFixValue(w.w); }}
                     className="mx-0.5 rounded-md bg-mark px-1 font-semibold text-mark-ink underline decoration-wavy decoration-[#C99400] underline-offset-[5px] cursor-pointer">{w.w}</button>
                 ) : <span key={i}>{w.w} </span>) : text}
               </p>
+              <ReadAloud text={text} />
+              </div>
             )}
             {audio && <div className="border-t border-line pt-3.5"><AudioPlayer blob={audio.blob} compact /></div>}
           </Card>
@@ -538,7 +523,7 @@ export function RecordFlow() {
 
           {reminder ? (
             <>
-            <Bubble><Bell size={18} className="mr-1.5 inline align-[-3px]" aria-hidden />{t('remind.ask', { what: reminder.what, when: remWhen(reminder) })}</Bubble>
+            <Bubble read={t('remind.ask', { what: reminder.what, when: remWhen(reminder) })}><Bell size={18} className="mr-1.5 inline align-[-3px]" aria-hidden />{t('remind.ask', { what: reminder.what, when: remWhen(reminder) })}</Bubble>
             <input type="datetime-local" value={reminder.when} aria-label={reminder.what}
               onChange={(e) => e.target.value && setReminders((rs) => rs.map((r, i) => (i === remIdx ? { ...r, when: e.target.value } : r)))}
               className="h-12 rounded-2xl border-[1.5px] border-line-strong bg-surface px-3.5 text-lg text-ink outline-none focus:border-primary" />
@@ -549,7 +534,7 @@ export function RecordFlow() {
               const a = answers.find((x) => x.question === q);
               return (
                 <div key={q} className="flex flex-col gap-2.5">
-                  <Bubble>{q}</Bubble>
+                  <Bubble read={q}>{q}</Bubble>
                   {a && <><div className="max-w-[85%] self-end rounded-[20px_20px_6px_20px] border border-line bg-surface px-4 py-3.5 text-[1.0625rem]">{a.answer}</div>
                     <Bubble soft>{t('reflect.ack')}</Bubble></>}
                   {i === fuIdx && <span className="text-center text-sm text-muted">{t('reflect.question', { n: i + 1, total: questions.length })}</span>}
@@ -608,7 +593,10 @@ export function RecordFlow() {
               {ai.category && <Chip>{t(`cat.${ai.category}` as Key)}</Chip>}
               {ai.people.map((p) => <Chip key={p} tone="lav">{p}</Chip>)}
             </div>
-            <div className="border-t border-line pt-3"><Label>{t('review.whatYouSaid')}</Label><p className="m-0 mt-1 text-[1.0625rem]">{text}</p></div>
+            <div className="border-t border-line pt-3">
+              <div className="flex items-center justify-between gap-2"><Label>{t('review.whatYouSaid')}</Label><ReadAloud text={text} /></div>
+              <p className="m-0 mt-1 text-[1.0625rem]">{text}</p>
+            </div>
             {answers.map((a) => (
               <div key={a.question}><Label>{t('review.followUp')}</Label><p className="m-0 mt-1 text-[0.9375rem] text-muted">{a.question}</p><p className="m-0 text-[1.0625rem]">{a.answer}</p></div>
             ))}
@@ -660,13 +648,14 @@ export function RecordFlow() {
   );
 }
 
-function Bubble({ children, soft }: { children: React.ReactNode; soft?: boolean }) {
+function Bubble({ children, soft, read }: { children: React.ReactNode; soft?: boolean; read?: string }) {
   return (
     <div className="flex items-end gap-2.5">
       <span className={`flex size-9 shrink-0 items-center justify-center rounded-full ${soft ? '' : 'bg-primary text-on-primary'}`} aria-hidden>
         {!soft && <Sparkles size={16} />}
       </span>
       <div className={`rounded-[20px_20px_20px_6px] bg-lav-soft px-4 py-3.5 text-lg leading-snug ${soft ? 'text-[1.0625rem]' : 'font-medium'}`}>{children}</div>
+      {read && <ReadAloud text={read} />}
     </div>
   );
 }
