@@ -12,8 +12,15 @@ export function useListen() {
   const [phase, setPhase] = useState<'idle' | 'listening' | 'thinking'>('idle');
   const resolveRef = useRef<(() => void) | null>(null);
   const cancelled = useRef(false);
+  const busy = useRef(false);
 
   const listen = useCallback(async (langs: string[], prefer: string | undefined, opts: { silenceMs?: number; noSpeechMs?: number; maxMs?: number } = {}): Promise<Heard> => {
+    if (busy.current) return undefined;
+    busy.current = true;
+    try { return await listenOnce(langs, prefer, opts); } finally { busy.current = false; }
+  }, [start, stop]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function listenOnce(langs: string[], prefer: string | undefined, opts: { silenceMs?: number; noSpeechMs?: number; maxMs?: number }): Promise<Heard> {
     cancelled.current = false;
     const quiet = new Promise<void>((r) => { resolveRef.current = r; });
     // Same as the memory recording: ~5 s clips are transcribed while the person is still talking, so only the last is left at the end.
@@ -37,7 +44,7 @@ export function useListen() {
       if (cancelled.current) return undefined;
       throw e;
     }
-  }, [start, stop]);
+  }
 
   /** Person tapped "done" — stop now and transcribe what we have. */
   const finish = useCallback(() => resolveRef.current?.(), []);

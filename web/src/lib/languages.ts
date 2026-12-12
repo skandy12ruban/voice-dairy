@@ -6,7 +6,6 @@ export const LANGUAGES: LangInfo[] = [
   { code: 'hi', english: 'Hindi', native: 'हिन्दी', bcp47: 'hi-IN' },
   { code: 'te', english: 'Telugu', native: 'తెలుగు', bcp47: 'te-IN' },
   { code: 'kn', english: 'Kannada', native: 'ಕನ್ನಡ', bcp47: 'kn-IN' },
-  { code: 'ml', english: 'Malayalam', native: 'മലയാളം', bcp47: 'ml-IN' },
   { code: 'bn', english: 'Bengali', native: 'বাংলা', bcp47: 'bn-IN' },
   { code: 'mr', english: 'Marathi', native: 'मराठी', bcp47: 'mr-IN' },
 ];

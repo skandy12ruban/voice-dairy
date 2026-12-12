@@ -34,6 +34,7 @@ async function deviceSpeak(text: string, mine: number): Promise<void> {
   // Without a matching voice the browser would read Tamil with an English voice; silence is better.
   const voices = synth.getVoices();
   if (voices.length && !voices.some((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang.slice(0, 2)))) return;
+  setAudioSession('playback');
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang;
   await new Promise<void>((resolve) => { u.onend = u.onerror = () => resolve(); waiters.push(resolve); synth.speak(u); });
@@ -45,7 +46,15 @@ let controller: AbortController | null = null;
 let sources: AudioBufferSourceNode[] = [];
 let waiters: (() => void)[] = [];
 
+/** iOS WebKit (17+): after the mic is used, the session stays "play-and-record" (call audio: quiet, often the earpiece).
+ *  'playback' before speaking restores the loudspeaker; 'auto' before recording lets getUserMedia switch it back. */
+export function setAudioSession(type: 'auto' | 'playback') {
+  const s = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
+  if (s && s.type !== type) s.type = type;
+}
+
 function audio() {
+  setAudioSession('playback');
   if (!ctx) ctx = new AudioContext();
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   return ctx;
@@ -77,7 +86,9 @@ export async function speak(text: string): Promise<void> {
 /** Streams the server's voice and resolves with how many clips played, once the last one ends. */
 async function playServer(text: string, mine: number): Promise<number> {
   const c = audio();
-  controller = new AbortController();
+  const ctl = (controller = new AbortController());
+  // Venue Wi-Fi stalls: no first sentence within 6 s -> give up, and speak() uses the phone's own voice.
+  const stall = setTimeout(() => ctl.abort(), 6000);
   const res = await fetch(apiUrl('/api/tts/speak'), {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text }), signal: controller.signal,
@@ -111,14 +122,17 @@ async function playServer(text: string, mine: number): Promise<number> {
         src.start(playAt);
         playAt += decoded.duration;
         played++;
+        clearTimeout(stall);
         sources.push(src);
         last = new Promise((resolve) => { src.onended = () => resolve(); waiters.push(resolve); });
       }
     }
   } catch (e) {
+    clearTimeout(stall);
     if (!played) throw e; // nothing played: let speak() fall back to the device voice
     return played; // broke mid-way: keep what played rather than read it all again
   }
+  clearTimeout(stall);
   await last;
   return played;
 }

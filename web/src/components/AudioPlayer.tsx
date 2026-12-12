@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { getAudio } from '../lib/audioDb';
+import { setAudioSession, stopSpeaking } from '../lib/tts';
 import { fmtDuration } from './ui';
 
 const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
@@ -27,7 +28,7 @@ export function AudioPlayer({ audioId, blob, compact, onMissing }: { audioId?: s
   }, [audioId, blob]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!url) return null;
-  const toggle = () => (ref.current!.paused ? ref.current!.play() : ref.current!.pause());
+  const toggle = () => { if (ref.current!.paused) { setAudioSession('playback'); ref.current!.play(); } else ref.current!.pause(); };
   const cycleSpeed = () => {
     const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
     setSpeed(next);
@@ -37,7 +38,12 @@ export function AudioPlayer({ audioId, blob, compact, onMissing }: { audioId?: s
   return (
     <div className="flex flex-col gap-2">
       <audio ref={ref} src={url} preload="metadata"
-        onPlay={() => setPlaying(true)} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
+        onPlay={(e) => {
+          // A recording the person plays always wins: the app stops talking and any other recording pauses.
+          stopSpeaking();
+          document.querySelectorAll('audio').forEach((el) => { if (el !== e.currentTarget) el.pause(); });
+          setPlaying(true);
+        }} onPause={() => setPlaying(false)} onEnded={() => setPlaying(false)}
         onTimeUpdate={(e) => setTime(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setDur(d); }}
         onDurationChange={(e) => { const d = e.currentTarget.duration; if (Number.isFinite(d)) setDur(d); }} />

@@ -24,7 +24,8 @@ export async function transcribeBlob(blob: Blob, languages: string[], prefer?: s
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ audio, languages, prefer, context }),
-      signal: AbortSignal.timeout(60_000), // a stalled server shows the retry / type-instead sheet, not an endless spinner
+      // A stalled server shows the retry / type-instead sheet, not an endless spinner. 200 KB is about a minute of speech.
+      signal: AbortSignal.timeout(blob.size > 200_000 ? 60_000 : 20_000),
     });
   } catch {
     throw new TranscribeError('network', 'Could not reach the server');

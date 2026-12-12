@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { markActivity, stopSpeaking } from './tts';
+import { markActivity, setAudioSession, stopSpeaking } from './tts';
 
 export type RecState = 'idle' | 'requesting' | 'recording' | 'paused';
 export type RecError = 'denied' | 'unsupported' | 'failed' | null;
@@ -40,6 +40,7 @@ export function useRecorder() {
     chunks: [] as Blob[], raf: 0, startedAt: 0, pausedMs: 0, pauseStart: 0,
     peak: 0, rmsSum: 0, rmsN: 0, lastBar: 0,
     auto: null as AutoStop | null, heard: false, lastVoice: 0, floor: 0, floorN: 0, fired: false,
+    starting: false, // a second tap while the permission prompt is open must not open a second mic
     gen: 0, // bumped by cleanup, so a start still waiting for mic permission knows it was cancelled
     seg: null as MediaRecorder | null, segStart: 0, segPaused0: 0, segSum: 0, segN: 0,
   });
@@ -49,7 +50,7 @@ export function useRecorder() {
     cancelAnimationFrame(x.raf);
     x.stream?.getTracks().forEach((t) => t.stop());
     x.ctx?.close().catch(() => {});
-    x.stream = null; x.ctx = null; x.rec = null; x.seg = null;
+    x.stream = null; x.ctx = null; x.rec = null; x.seg = null; x.starting = false;
     x.gen++;
   }, []);
 
@@ -58,7 +59,10 @@ export function useRecorder() {
   /** `segments`: also hand over a self-contained clip about every `ms` (cut at a pause), so it can be transcribed while the person is still talking. */
   const start = useCallback(async (auto?: AutoStop, segments?: Segments) => {
     if (!canRecord()) { setError('unsupported'); return false; }
+    if (r.current.starting || r.current.rec) return false;
+    r.current.starting = true;
     stopSpeaking(); // every recording (memory, follow-up, question) starts with the app silent
+    setAudioSession('auto'); // after a 'playback' set by speaking, iOS would refuse the mic
     markActivity();
     setError(null); setState('requesting');
     const gen = r.current.gen;
@@ -67,6 +71,7 @@ export function useRecorder() {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (e) {
       if (r.current.gen !== gen) return false;
+      r.current.starting = false;
       setState('idle');
       setError((e as DOMException)?.name === 'NotAllowedError' || (e as DOMException)?.name === 'SecurityError' ? 'denied' : 'failed');
       return false;
@@ -74,6 +79,9 @@ export function useRecorder() {
     // Cancelled, typed instead, or left the screen while the permission prompt was open: never record unseen.
     if (r.current.gen !== gen) { stream.getTracks().forEach((t) => t.stop()); return false; }
     const x = r.current;
+    x.starting = false;
+    // Mic lost mid-recording (Bluetooth dropped, another app took it): end the turn as if they had gone quiet.
+    stream.getAudioTracks().forEach((t) => { t.onended = () => { if (x.auto && !x.fired) { x.fired = true; x.auto.onAuto(x.heard); } }; });
     Object.assign(x, { stream, chunks: [], peak: 0, rmsSum: 0, rmsN: 0, pausedMs: 0, startedAt: performance.now(), auto: auto ?? null, heard: false, floor: 0, floorN: 0, fired: false });
     const ctx = new AudioContext();
     const analyser = ctx.createAnalyser();
@@ -162,13 +170,16 @@ export function useRecorder() {
       sr.stop();
     });
     return new Promise((resolve) => {
-      rec.onstop = async () => {
+      const done = async () => {
         await lastSeg;
         const blob = new Blob(x.chunks, { type: rec.mimeType || 'audio/webm' });
         const result = { blob, durationSec, peak: x.peak, avgRms: x.rmsN ? x.rmsSum / x.rmsN : 0 };
         cleanup(); setState('idle'); meter.set(quiet());
         resolve(result);
       };
+      // A recorder that already stopped by itself (the mic went away) never fires onstop again.
+      if (rec.state === 'inactive') { void done(); return; }
+      rec.onstop = done;
       rec.stop();
     });
   }, [cleanup, meter]);

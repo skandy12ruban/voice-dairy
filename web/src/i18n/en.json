@@ -259,11 +259,9 @@
   "voice.done": "I'm done",
   "voice.didntCatch": "Sorry, I didn't catch that. Tap the mic to answer again, or use the buttons.",
   "confirm.readBack": "I heard:",
-  "confirm.voiceHint": "Tap the microphone and say yes to continue, no to record again, or edit.",
   "confirm.voiceShort": "Tap the mic and say “yes” · “no” · “edit”",
   "reflect.voiceShort": "Tap the mic to answer, or say “skip”",
   "reflect.gemini": "Understood by Gemini",
-  "review.voiceHint": "Tap the microphone and say yes to save it.",
   "review.voiceShort": "Tap the mic and say “yes” to save",
   "review.notSaved": "Okay, I haven't saved it. You can edit or discard it.",
   "set.understanding": "Memory understanding",
@@ -351,5 +349,9 @@
   "ask.tryAsking": "Try asking",
   "home.moodsWeek": "Moods this week",
   "home.noEntry": "No entry",
-  "mem.thisWeek": "This week"
+  "mem.thisWeek": "This week",
+  "remind.ask": "Looks like a reminder: {what}, {when}. Shall I set it?",
+  "remind.isSet": "Reminder set",
+  "remind.blocked": "Turn on notifications for Voice Diary in phone settings.",
+  "remind.voiceShort": "Tap the mic and say “yes” · “no”"
 }

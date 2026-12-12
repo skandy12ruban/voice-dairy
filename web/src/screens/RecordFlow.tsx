@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AudioLines, Check, ChevronLeft, Info, Keyboard, Loader2, Mic, MicOff, Pause, Pencil, Play, RotateCcw, SkipForward, Sparkles, Square, UserRound, VolumeX, WifiOff, X } from 'lucide-react';
+import { AudioLines, Bell, Check, ChevronLeft, Info, Keyboard, Loader2, Mic, MicOff, Pause, Pencil, Play, RotateCcw, SkipForward, Sparkles, Square, UserRound, VolumeX, WifiOff, X } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, ProblemSheet, RecordButton, Sheet, VoiceBar, Waveform, fmtDuration, toast } from '../components/ui';
@@ -8,6 +8,7 @@ import { intentOf } from '../lib/intents';
 import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
 import { CANDIDATES } from '../lib/languages';
+import { type Reminder, setReminder } from '../lib/reminders';
 import { type Live, startLiveSpeech } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
@@ -25,6 +26,13 @@ import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
 type Step = 'record' | 'processing' | 'confirm' | 'reflect' | 'review';
 type Problem = 'silence' | 'noisy' | 'network' | 'audio' | 'denied' | 'unsupported' | null;
 type EngineNote = Engine | 'fallback';
+
+/** The golden demo memory: a person, a feeling and a reminder, so every part of the app shows. */
+const DEMO: Record<string, string> = {
+  en: 'Today my grandson Arjun came home and we made dosa together. I felt so happy. I must call Amma tomorrow evening about the wedding.',
+  ta: 'இன்னைக்கு என் பேரன் அர்ஜுன் வீட்டுக்கு வந்தான், நாங்க சேர்ந்து தோசை சுட்டோம். ரொம்ப சந்தோஷமா இருந்துச்சு. நாளைக்கு சாயங்காலம் கல்யாணம் பத்தி அம்மாவுக்கு போன் பண்ணணும்.',
+  hi: 'आज मेरा पोता अर्जुन घर आया और हमने साथ में डोसा बनाया। बहुत खुशी हुई। कल शाम शादी के बारे में अम्मा को फ़ोन करना है।',
+};
 
 export function RecordFlow() {
   const { t, lang: uiLang, locale } = useT();
@@ -66,6 +74,12 @@ export function RecordFlow() {
   const voice = useListen();
   const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
   const lastAnswered = useRef(false);
+  const firstAi = useRef<AIResult | null>(null);
+  // Tasks with a time found in the memory; each is asked about before the follow-up questions.
+  const [reminders, setReminders] = useState<Reminder[]>([]);
+  const [remIdx, setRemIdx] = useState(0);
+  const reminder = reminders[remIdx] as Reminder | undefined;
+  const remWhen = (r: Reminder) => new Date(r.when).toLocaleString(locale, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const onStopRef = useRef<() => void>(() => {});
   onStopRef.current = onStop;
 
@@ -80,6 +94,8 @@ export function RecordFlow() {
         setAudio({ id: draft.audioId, blob, durationSec: draft.durationSec });
         runTranscribe(blob, { peak: 1, avgRms: 0 });
       });
+    } else if (query.get('demo')) {
+      setText(DEMO[getState().settings.speechLang] ?? DEMO.en); setEngine('typed'); setEditing(false); setStep('confirm');
     } else if (query.get('auto')) {
       onStart();
     }
@@ -186,7 +202,9 @@ export function RecordFlow() {
 
   async function toReflect() {
     setStep('processing'); setStage(2);
-    const { ai: result, questions: qs } = await understandFor(text);
+    const { ai: result, questions: qs, reminders: rs } = await understandFor(text);
+    firstAi.current = result;
+    setReminders(rs); setRemIdx(0);
     setAi(result); setQuestions(qs); setAnswers([]); setFuIdx(0); setFuText(''); setFuAudioId(undefined);
     lastAnswered.current = false;
     setStep('reflect');
@@ -197,11 +215,26 @@ export function RecordFlow() {
     const ans = spoken ? spoken.text : fuText.trim();
     const audioId = spoken ? spoken.audioId : fuAudioId;
     const answered = !skip && !!ans;
-    if (answered) setAnswers((a) => [...a, { question: q, answer: ans, audioId }]);
+    const all = answered ? [...answers, { question: q, answer: ans, audioId }] : answers;
+    if (answered) setAnswers(all);
     else if (audioId) deleteAudio(audioId).catch(() => {});
     setFuText(''); setFuAudioId(undefined);
     lastAnswered.current = answered;
     setFuIdx(fuIdx + 1);
+    if (fuIdx + 1 >= questions.length && all.length) reunderstand(all);
+  }
+
+  /** The answers can change what the memory was about, so read the mood again with them; fields the person edited stay. */
+  async function reunderstand(all: FollowUp[]) {
+    const first = firstAi.current;
+    const { ai: next } = await understand([text, ...all.map((a) => a.answer)].join('\n'), uiLang, getState().settings.speechLang);
+    const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+    setAi((cur) => cur && first && {
+      ...cur,
+      emotions: same(cur.emotions, first.emotions) ? next.emotions : cur.emotions,
+      category: cur.category === first.category ? next.category : cur.category,
+      people: same(cur.people, first.people) ? next.people : cur.people,
+    });
   }
 
   // ---------- hands-free conversation ----------
@@ -243,6 +276,21 @@ export function RecordFlow() {
     nextQuestion(false, { text: heard.text, audioId: id });
   }
 
+  async function answerReminder(yes: boolean) {
+    if (!reminder) return;
+    if (yes) toast(t((await setReminder(reminder, ai?.title ?? '').catch(() => false)) ? 'remind.isSet' : 'remind.blocked'));
+    setRemIdx((i) => i + 1);
+  }
+
+  async function askReminder() {
+    setVoiceMsg(null);
+    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    if (heard === undefined) return;
+    const intent = intentOf(heard?.text, ['yes', 'no', 'skip']);
+    if (intent) answerReminder(intent === 'yes');
+    else setVoiceMsg(t('voice.didntCatch'));
+  }
+
   async function askSave() {
     setVoiceMsg(null);
     const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
@@ -261,18 +309,20 @@ export function RecordFlow() {
     (async () => {
       if (step === 'confirm' && !editing && text.trim()) {
         if (!(await talk(t('confirm.readBack'))) || !(await talk(text))) return;
-        await talk(`${t('confirm.title')} ${t('confirm.voiceHint')}`);
+        await talk(t('confirm.title'));
       } else if (step === 'reflect' && ai && inCrisis(text)) {
         await talk(t('safety.spoken'));
+      } else if (step === 'reflect' && ai && reminder) {
+        await talk(t('remind.ask', { what: reminder.what, when: remWhen(reminder) }));
       } else if (step === 'reflect' && ai) {
         const q = questions[fuIdx];
         await talk(`${lastAnswered.current ? t('reflect.ack') + ' ' : ''}${q ?? t('reflect.done')}`);
       } else if (step === 'review' && ai) {
-        await talk(`${t('review.ready')} ${t('review.askSave')} ${t('review.voiceHint')}`);
+        await talk(`${t('review.ready')} ${t('review.askSave')}`);
       }
     })();
     return () => { live = false; voice.cancel(); stopSpeaking(); };
-  }, [step, editing, fuIdx]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [step, editing, fuIdx, remIdx, reminders.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function save() {
     if (!ai) return;
@@ -484,6 +534,17 @@ export function RecordFlow() {
             </div>
           </Card>
 
+          {reminder ? (<>
+            <Bubble><Bell size={18} className="mr-1.5 inline align-[-3px]" aria-hidden />{t('remind.ask', { what: reminder.what, when: remWhen(reminder) })}</Bubble>
+            <input type="datetime-local" value={reminder.when} aria-label={reminder.what}
+              onChange={(e) => e.target.value && setReminders((rs) => rs.map((r, i) => (i === remIdx ? { ...r, when: e.target.value } : r)))}
+              className="h-12 rounded-2xl border-[1.5px] border-line-strong bg-surface px-3.5 text-lg text-ink outline-none focus:border-primary" />
+            <VoiceBar phase={voice.phase} meter={voice.meter} hint={t('remind.voiceShort')} message={voiceMsg} onMic={askReminder} onDone={voice.finish} />
+            <div className="grid grid-cols-2 gap-3">
+              <Button size="lg" onClick={() => answerReminder(false)}>{t('c.no')}</Button>
+              <Button size="lg" variant="primary" onClick={() => answerReminder(true)}><Bell size={20} aria-hidden />{t('c.yes')}</Button>
+            </div>
+          </>) : (<>
           <div className="flex flex-col gap-2.5">
             {questions.slice(0, Math.min(fuIdx + 1, questions.length)).map((q, i) => {
               const a = answers.find((x) => x.question === q);
@@ -515,6 +576,7 @@ export function RecordFlow() {
           ) : (
             <Button variant="primary" size="lg" onClick={() => setStep('review')}>{t('c.next')}</Button>
           )}
+          </>)}
         </>
       )}
 
