@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, Languages, Loader2, Lock, MicOff, Square, Volume2, WifiOff } from 'lucide-react';
 import { useT } from '../i18n';
-import { Button, IconButton, ProblemSheet, RecordButton, Waveform } from '../components/ui';
+import { Button, Card, IconButton, ProblemSheet, RecordButton, Waveform } from '../components/ui';
+import { LockAndReminder } from '../components/LockAndReminder';
 import { LANGUAGES, UI_LANGS, langInfo } from '../lib/languages';
 import { useRecorder } from '../lib/recorder';
 import { navigate } from '../lib/router';
@@ -9,7 +10,7 @@ import { updateSettings, useAppState } from '../lib/store';
 import { transcribeBlob } from '../lib/transcribe';
 import { speak, stopSpeaking } from '../lib/tts';
 
-type Phase = 'idle' | 'listening' | 'detecting' | 'detected' | 'failed' | 'picking';
+type Phase = 'idle' | 'listening' | 'detecting' | 'detected' | 'failed' | 'picking' | 'setup';
 
 /** First screen. The person just says hello: the app works out their language, switches to it, and asks them to
  *  confirm. They can try again as often as they like, or pick from the list instead. */
@@ -63,13 +64,29 @@ export function Welcome() {
     if (await rec.start({ silenceMs: 1500, noSpeechMs: 7000, maxMs: 8000, onAuto: () => finishRef.current() })) setPhase('listening');
   }
 
+  /** Language chosen: one more step for the app lock and a daily reminder, both optional. */
   function done() {
     stopSpeaking();
+    setPhase('setup');
+  }
+
+  function finish() {
     updateSettings({ onboarded: true });
     navigate('/');
   }
 
   const heard = langInfo(settings.speechLang);
+
+  if (phase === 'setup') {
+    return (
+      <div className="fade-in mx-auto flex min-h-(--app-h) w-full max-w-[520px] flex-col gap-5 px-6 pt-12 pb-8">
+        <h1 className="m-0 text-[2rem] leading-tight font-bold tracking-tight">{t('welcome.setupTitle')}</h1>
+        <p className="m-0 text-lg text-muted">{t('welcome.setupBody')}</p>
+        <Card className="flex flex-col gap-2 p-4"><LockAndReminder /></Card>
+        <div className="mt-auto"><Button variant="primary" size="lg" className="w-full" onClick={finish}>{t('c.continue')}</Button></div>
+      </div>
+    );
+  }
 
   if (phase === 'picking') {
     return (

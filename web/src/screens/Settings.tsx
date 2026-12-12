@@ -9,7 +9,9 @@ import { decrypt, encrypt, isEncrypted, restore, snapshot } from '../lib/backup'
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PasswordSheet } from '../components/PasswordSheet';
 import { PinSheet } from '../components/PinSheet';
+import { LockAndReminder } from '../components/LockAndReminder';
 import { engineStatus } from '../lib/transcribe';
+import { type ModelState, OfflineWhisper, modelState } from '../lib/offlineAsr';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
 import { download, memoryToText } from './MemoryDetail';
 
@@ -30,6 +32,8 @@ export function Settings() {
   const [status, setStatus] = useState<Awaited<ReturnType<typeof engineStatus>> | null>(null);
   const [storage, setStorage] = useState<string | null>(null);
   const [voice, setVoice] = useState<VoiceStatus | null>(null);
+  const [model, setModel] = useState<ModelState | null>(null); // null: this build has no on-device speech (browsers)
+  const [pct, setPct] = useState(0);
   const [confirmAll, setConfirmAll] = useState(false);
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   const [password, setPassword] = useState<'make' | { file: Parameters<typeof decrypt>[0] } | null>(null);
@@ -42,12 +46,27 @@ export function Settings() {
   useEffect(() => {
     engineStatus().then(setStatus);
     voiceStatus().then(setVoice);
+    modelState().then(setModel);
     navigator.storage?.estimate?.().then((e) => e.usage != null && setStorage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`)).catch(() => {});
   }, []);
 
   const weekAgo = Date.now() - 7 * 864e5;
   const savedThisWeek = memories.filter((m) => +new Date(m.createdAt) > weekAgo).length;
   const rated = settings.helpfulYes + settings.helpfulNo;
+
+  async function getModel() {
+    setModel('downloading'); setPct(0);
+    const h = await OfflineWhisper.addListener('progress', (e) => setPct(Math.round(e.fraction * 100)));
+    try {
+      await OfflineWhisper.download();
+      setModel('ready');
+    } catch {
+      toast(t('set.offline.failed'));
+      setModel('missing');
+    } finally {
+      h.remove();
+    }
+  }
 
   return (
     <div className="fade-in mx-auto flex w-full max-w-[640px] flex-col gap-4 px-5 pt-12 pb-10 sm:px-8 lg:pt-10">
@@ -90,15 +109,31 @@ export function Settings() {
         </label>
       </Card>
 
+      <Card className="flex flex-col gap-2 p-4">
+        <Label>{t('set.lockAndRemind')}</Label>
+        <LockAndReminder />
+      </Card>
+
       <Card className="flex flex-col gap-1.5 p-4">
         <Label>{t('set.engine')}</Label>
-        <span className="text-base font-semibold">{status ? t(`set.engine.${status.engine}` as Key) : '…'}</span>
+        <span className="text-base font-semibold">{status ? t(`set.engine.${status.engine === 'offline' && model === 'ready' && !navigator.onLine ? 'device' : status.engine}` as Key) : '…'}</span>
         <span className="text-[0.9375rem] text-muted">{t('set.wisprNote')}</span>
         <span className="mt-2"><Label>{t('set.voice')}</Label></span>
         <span className="text-base font-semibold">{voice ? t(`set.voice.${voice}` as Key) : '…'}</span>
         <span className="mt-2"><Label>{t('set.understanding')}</Label></span>
         <span className="text-base font-semibold">{status ? t(`set.understanding.${status.understanding}` as Key) : '…'}</span>
       </Card>
+
+      {model && (
+        <Card className="flex flex-col gap-2 p-4">
+          <Label>{t('set.offline')}</Label>
+          <span className="text-base" aria-live="polite">
+            {model === 'downloading' ? t('set.offline.downloading', { pct }) : t(`set.offline.${model}`, { mb: 190 })}
+          </span>
+          {model === 'missing' && <Button variant="primary" onClick={getModel}>{t('set.offline.download')}</Button>}
+          {model === 'ready' && <Button onClick={() => OfflineWhisper.remove().then(() => setModel('missing'))}>{t('set.offline.remove')}</Button>}
+        </Card>
+      )}
 
       <section className="flex flex-col gap-2 rounded-[20px] bg-sage p-4 text-sage-ink">
         <span className="flex items-center gap-2 text-[1.0625rem] font-bold"><ShieldCheck size={20} aria-hidden />{t('set.privacyTitle')}</span>

@@ -3,6 +3,9 @@ import { SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { Mic } from 'lucide-react';
 import { type Key, translate, useT } from './i18n';
 import { Layout } from './components/Layout';
+import { OfflineAsk } from './components/OfflineAsk';
+import { LockScreen } from './components/LockScreen';
+import { useAppLocked } from './lib/appLock';
 import { Button, ProblemSheet, Toaster } from './components/ui';
 import { useRoute, navigate } from './lib/router';
 import { discardDraft, useAppState } from './lib/store';
@@ -23,6 +26,7 @@ const SPOKEN: Key[] = ['welcome.title', 'welcome.tapOnce', 'welcome.isThisRight'
 
 export default function App() {
   const { settings, draft } = useAppState();
+  const locked = useAppLocked() && !!settings.appLock;
   const { path } = useRoute();
   const { t, lang, locale } = useT();
   const [draftAsked, setDraftAsked] = useState(false);
@@ -63,7 +67,7 @@ export default function App() {
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  if (!settings.onboarded) return <><Welcome /><Toaster /></>;
+  if (!settings.onboarded) return <><Welcome /><OfflineAsk /><Toaster /></>;
 
   const [page, id] = path;
   let content;
@@ -78,6 +82,9 @@ export default function App() {
 
   return (
     <>
+      {locked && <LockScreen />}
+      {/* Hidden, not unmounted, while locked: a recording or draft in progress keeps its state behind the lock. */}
+      <div hidden={locked}>
       {content}
       <ProblemSheet open={showDraft} icon={<Mic size={28} />} title={t('p.unfinishedTitle')}
         body={t('p.unfinished', { time: draft ? new Date(draft.createdAt).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : '' })}
@@ -85,6 +92,8 @@ export default function App() {
           <Button variant="primary" onClick={() => { setDraftAsked(true); navigate('/record?resume=1'); }}>{t('c.continue')}</Button>
           <Button variant="danger" onClick={() => { setDraftAsked(true); discardDraft(); }}>{t('c.discard')}</Button>
         </>} />
+      <OfflineAsk />
+      </div>
       <Toaster />
     </>
   );

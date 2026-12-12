@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AudioLines, Bell, Check, ChevronLeft, Info, Keyboard, Loader2, Mic, MicOff, Pause, Pencil, Play, RotateCcw, SkipForward, Sparkles, Square, UserRound, VolumeX, WifiOff, X } from 'lucide-react';
+import { AudioLines, Bell, Check, ChevronLeft, Cloud, Info, Keyboard, Loader2, Mic, MicOff, Pause, Pencil, Play, RotateCcw, SkipForward, Sparkles, Square, UserRound, VolumeX, WifiOff, X } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, ProblemSheet, RecordButton, Sheet, VoiceBar, Waveform, fmtDuration, toast } from '../components/ui';
@@ -363,6 +363,11 @@ export function RecordFlow() {
   const scrollArea = 'flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto -mx-5 px-5 pt-1 pb-3 sm:-mx-8 sm:px-8';
   const actions = 'flex shrink-0 flex-col gap-3 -mx-5 border-t border-line px-5 pt-3 sm:-mx-8 sm:px-8';
 
+  // Which speech model wrote this text: the server's (online) or the phone's own (offline). Typed text has neither.
+  const modeChip = engine === 'device' ? <Chip tone="sand"><WifiOff size={14} aria-hidden />{t('rec.mode.offline')}</Chip>
+    : engine === 'typed' || engine === 'browser' ? undefined
+    : <Chip tone="sage"><Cloud size={14} aria-hidden />{t('rec.mode.online')}</Chip>;
+
   const engineLine = (
     <p className="m-0 flex items-center gap-2 text-sm text-muted">
       <Info size={16} aria-hidden />{t(`rec.engine.${engine}` as Key)}
@@ -453,7 +458,7 @@ export function RecordFlow() {
 
       {step === 'confirm' && (
         <>
-          {header(2, () => (audio ? recordAgain() : navigate('/home')))}
+          {header(2, () => (audio ? recordAgain() : navigate('/home')), modeChip)}
           <div className={scrollArea}>
           <div className="flex flex-col gap-1.5">
             <h1 className="m-0 text-[1.75rem] leading-tight font-bold">{editing && !audio ? t('confirm.typeTitle') : t('confirm.title')}</h1>

@@ -1,11 +1,15 @@
 import { useEffect, useState } from 'react';
 import { Lock } from 'lucide-react';
 import { useT } from '../i18n';
-import { checkPin, hasPin, isPin, resetPin, setPin, waitSeconds } from '../lib/pin';
+import { checkPin, hasPin, isPin, resetPin, setPin, unlockByBiometric, waitSeconds } from '../lib/pin';
+import { biometry, verifyBiometric } from '../lib/appLock';
+import { getState } from '../lib/store';
 import { Button, Sheet, toast } from './ui';
 
 /** Asks for the 4-digit PIN, or has the user choose one (typed twice) when none is set yet or `create` is set. */
-export function PinSheet({ open, onClose, onUnlock, create = false }: { open: boolean; onClose: () => void; onUnlock: () => void; create?: boolean }) {
+/** `biometric`: try Face ID / fingerprint first when the sheet opens; the PIN stays as the fallback.
+ *  `onForgot` replaces the default forgot-PIN reset (which deletes hidden memories): the app lock must not be skippable that way. */
+export function PinSheet({ open, onClose, onUnlock, create = false, onForgot, biometric = false }: { open: boolean; onClose: () => void; onUnlock: () => void; create?: boolean; onForgot?: () => void; biometric?: boolean }) {
   const { t } = useT();
   const creating = create || !hasPin();
   const [forgot, setForgot] = useState(false);
@@ -14,6 +18,12 @@ export function PinSheet({ open, onClose, onUnlock, create = false }: { open: bo
   const [error, setError] = useState('');
 
   useEffect(() => { if (open) { setPinText(''); setFirst(null); setError(''); setForgot(false); } }, [open]);
+  useEffect(() => {
+    if (!open || !biometric || creating) return;
+    void (async () => {
+      if ((await biometry()) !== 'none' && (await verifyBiometric(t('pin.bioReason'), t('lock.usePin')))) { unlockByBiometric(); onUnlock(); }
+    })();
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
 
   async function submit(value: string) {
     if (!isPin(value)) return;
@@ -28,6 +38,15 @@ export function PinSheet({ open, onClose, onUnlock, create = false }: { open: bo
     if (wait) return setError(t('pin.wait', { n: wait }));
     if (await checkPin(value)) return onUnlock();
     setError(waitSeconds() ? t('pin.wait', { n: waitSeconds() }) : t('pin.wrong'));
+  }
+
+  // Resetting the PIN also switches the app lock off, so while the app is locked it takes Face ID / fingerprint:
+  // someone holding an unlocked phone can't turn the lock off that way.
+  async function startForgot() {
+    if (onForgot) return onForgot();
+    if (!getState().settings.appLock || (await verifyBiometric(t('lock.reasonReset'), t('c.cancel')))) return setForgot(true);
+    onClose();
+    toast(t('lock.resetNeedsUnlock'));
   }
 
   const title = creating ? (first === null ? t('pin.create') : t('pin.confirm')) : t('pin.enter');
@@ -58,7 +77,7 @@ export function PinSheet({ open, onClose, onUnlock, create = false }: { open: bo
           <Button type="button" onClick={onClose}>{t('c.cancel')}</Button>
           <Button variant="primary" disabled={!isPin(pin)}>{t('pin.ok')}</Button>
         </div>
-        {!creating && <button type="button" onClick={() => setForgot(true)} className="min-h-12 cursor-pointer bg-transparent text-base font-semibold text-primary underline">{t('pin.forgot')}</button>}
+        {!creating && <button type="button" onClick={startForgot} className="min-h-12 cursor-pointer bg-transparent text-base font-semibold text-primary underline">{t('pin.forgot')}</button>}
       </form>
     </Sheet>
   );

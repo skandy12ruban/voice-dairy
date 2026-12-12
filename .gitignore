@@ -7,3 +7,6 @@ __pycache__/
 *.pyc
 brag-output/
 .DS_Store
+
+# Xcode per-user state for the local Swift plugins
+web/plugins/*/.swiftpm/

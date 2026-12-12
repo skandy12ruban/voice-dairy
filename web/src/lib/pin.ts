@@ -39,12 +39,15 @@ export async function checkPin(pin: string): Promise<boolean> {
   return ok;
 }
 
+/** Face ID / fingerprint passed instead of the PIN (lib/appLock.ts checks it). */
+export const unlockByBiometric = () => { wrong = 0; setUnlocked(true); };
+
 /** Forgotten PIN: there is no account to prove who you are, so the hidden memories go with it.
  *  They can come back from an encrypted backup. Returns how many were deleted. */
 export async function resetPin() {
   const hidden = getState().memories.filter((m) => m.status === 'hidden');
   for (const m of hidden) await deleteMemory(m.id);
-  updateSettings({ pinHash: undefined });
+  updateSettings({ pinHash: undefined, appLock: false }); // no PIN left to lock the app with
   wrong = 0; waitUntil = 0;
   setUnlocked(false);
   return hidden.length;

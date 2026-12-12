@@ -59,6 +59,8 @@
 	<string>Voice Diary records your voice to save your memories.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Voice Diary can note where a memory happened.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Voice Diary uses Face ID to unlock your diary.</string>
 	<key>NSCameraUsageDescription</key>
 	<string>Voice Diary can add a photo to a memory.</string>
 </dict>

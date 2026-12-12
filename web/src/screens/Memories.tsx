@@ -145,7 +145,7 @@ export function Memories() {
           <div className="hidden gap-8 lg:grid lg:grid-cols-[minmax(0,1fr)_340px]">{timeline}{calendar}</div>
         </>
       )}
-      <PinSheet open={askPin} onClose={() => setAskPin(false)} onUnlock={() => { setAskPin(false); setFilter('hidden'); }} />
+      <PinSheet biometric open={askPin} onClose={() => setAskPin(false)} onUnlock={() => { setAskPin(false); setFilter('hidden'); }} />
     </Page>
   );
 }

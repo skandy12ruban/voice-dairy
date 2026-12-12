@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, Volume2 } from 'lucide-react';
+import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Trash2, UserRound, Volume2, WifiOff } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
@@ -12,7 +12,9 @@ import { EMOTIONS, textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { deleteMemory, deleteRecording, updateMemory, useAppState } from '../lib/store';
 import { speak } from '../lib/tts';
-import type { Memory } from '../lib/types';
+import type { Memory, TranscribeResult } from '../lib/types';
+import { CANDIDATES } from '../lib/languages';
+import { TranscribeError, fixScript, transcribeBlob } from '../lib/transcribe';
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
 import { Photos } from '../components/Photos';
@@ -64,6 +66,7 @@ export function MemoryDetail({ id }: { id: string }) {
   const [pinFor, setPinFor] = useState<'view' | 'hide' | null>(null);
   const [picking, setPicking] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [retx, setRetx] = useState<'busy' | TranscribeResult | null>(null); // a new transcript, shown before it replaces the text
   const unlocked = useUnlocked();
 
   if (!m) {
@@ -83,7 +86,7 @@ export function MemoryDetail({ id }: { id: string }) {
           <Button onClick={() => navigate('/memories')}>{t('nav.memories')}</Button>
           <Button variant="primary" onClick={() => setPinFor('view')}>{t('pin.unlock')}</Button>
         </div>
-        <PinSheet open={pinFor === 'view'} onClose={() => setPinFor(null)} onUnlock={() => setPinFor(null)} />
+        <PinSheet biometric open={pinFor === 'view'} onClose={() => setPinFor(null)} onUnlock={() => setPinFor(null)} />
       </div>
     );
   }
@@ -109,6 +112,28 @@ export function MemoryDetail({ id }: { id: string }) {
   };
 
   const hasAudio = !!m.audioId && !audioMissing;
+  // Transcribe the saved recording again, e.g. a memory made offline, now that the server can be reached.
+  const retranscribe = async () => {
+    if (!navigator.onLine) return toast(t('detail.retxOffline'));
+    const blob = m.audioId && (await getAudio(m.audioId));
+    if (!blob) return setAudioMissing(true);
+    setRetx('busy');
+    try {
+      const r = await fixScript(await transcribeBlob(blob, CANDIDATES, m.language));
+      if (r.silent || !r.text.trim()) { toast(t('detail.retxNothing')); setRetx(null); } else setRetx(r);
+    } catch (e) {
+      // Say what went wrong: the server refuses one request over 4 minutes ("longer than 240 s"); other audio errors are unreadable files.
+      const audio = e instanceof TranscribeError && e.kind === 'audio';
+      toast(t(!audio ? 'p.networkTitle' : /longer/.test(e.message) ? 'detail.retxTooLong' : 'p.audioTitle'));
+      setRetx(null);
+    }
+  };
+  const applyRetx = (r: TranscribeResult) => {
+    // Replaces what is shown (an earlier edit too): the person saw both texts and chose the new one.
+    updateMemory(m.id, { originalTranscript: r.text, editedTranscript: undefined, engine: r.engine, language: r.detectedLanguage ?? m.language });
+    setRetx(null);
+    toast(t('review.saved'));
+  };
   const setStatus = (status: Memory['status']) => {
     updateMemory(m.id, { status });
     toast(t(status === 'archived' ? 'detail.archivedToast' : status === 'hidden' ? 'detail.hiddenToast' : 'detail.restoredToast'));
@@ -145,6 +170,7 @@ export function MemoryDetail({ id }: { id: string }) {
           {m.ai.category && <Chip>{t(`cat.${m.ai.category}` as Key)}</Chip>}
           {m.ai.people.map((p) => <Chip key={p} tone="lav"><UserRound size={14} aria-hidden />{p}</Chip>)}
           {m.status && <Chip tone="sand" dashed>{m.status === 'hidden' ? <EyeOff size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{t(`detail.${m.status}Note`)}</Chip>}
+          {m.engine === 'device' && <Chip tone="sand"><WifiOff size={14} aria-hidden />{t('detail.offlineNote')}</Chip>}
           {m.ai.place && <Chip tone="sage"><MapPin size={14} aria-hidden />{m.ai.place}</Chip>}
           {m.location && (
             <a href={`https://www.openstreetmap.org/?mlat=${m.location.lat}&mlon=${m.location.lon}#map=16/${m.location.lat}/${m.location.lon}`}
@@ -163,6 +189,11 @@ export function MemoryDetail({ id }: { id: string }) {
           : <p className="m-0 text-base text-muted">{t('detail.noRecording')}{m.durationSec ? ` · ${fmtDuration(m.durationSec)}` : ''}</p>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => speak(`${m.ai.title}. ${text}`)}><Volume2 size={18} aria-hidden />{t('detail.readText')}</Button>
+          {hasAudio && (
+            <Button size="sm" disabled={retx === 'busy'} onClick={retranscribe}>
+              {retx === 'busy' ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <RotateCcw size={18} aria-hidden />}{t('detail.retx')}
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -226,6 +257,18 @@ export function MemoryDetail({ id }: { id: string }) {
         </div>
       </Sheet>
 
+      <Sheet open={!!retx && retx !== 'busy'} onClose={() => setRetx(null)} label={t('detail.retxTitle')}>
+        {retx && retx !== 'busy' && (<>
+          <h2 className="m-0 text-[1.375rem] font-bold">{t('detail.retxTitle')}</h2>
+          <p className="mt-1 mb-3 text-base text-muted">{t('detail.retxBody')}</p>
+          <p className="m-0 mb-5 max-h-[40dvh] overflow-y-auto rounded-2xl bg-soft p-3.5 text-lg leading-relaxed">{retx.text}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Button onClick={() => setRetx(null)}>{t('detail.retxKeep')}</Button>
+            <Button variant="primary" onClick={() => applyRetx(retx)}>{t('detail.retxUse')}</Button>
+          </div>
+        </>)}
+      </Sheet>
+
       <Sheet open={picking} onClose={() => setPicking(false)} label={t('loc.title')}>
         <Suspense fallback={<p className="m-0 text-muted">…</p>}>
           <LocationPicker initial={m.location} onCancel={() => setPicking(false)}
@@ -233,7 +276,7 @@ export function MemoryDetail({ id }: { id: string }) {
         </Suspense>
       </Sheet>
       {/* The first hide asks the owner to choose the PIN, so no one else can set it later. */}
-      <PinSheet open={pinFor === 'hide'} onClose={() => setPinFor(null)} onUnlock={() => { setPinFor(null); setStatus('hidden'); }} />
+      <PinSheet biometric open={pinFor === 'hide'} onClose={() => setPinFor(null)} onUnlock={() => { setPinFor(null); setStatus('hidden'); }} />
       <ConfirmSheet open={confirm === 'memory'} title={t('detail.deleteTitle')} body={t('detail.deleteBody')} confirmLabel={t('c.delete')}
         onCancel={() => setConfirm(null)} onConfirm={async () => { await deleteMemory(m.id); navigate('/memories'); }} />
       <ConfirmSheet open={confirm === 'recording'} title={t('detail.deleteRecTitle')} body={t('detail.deleteRecBody')} confirmLabel={t('c.delete')}
