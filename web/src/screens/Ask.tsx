@@ -60,7 +60,7 @@ export function Ask() {
             text: textOf(m).slice(0, 600), emotions: m.ai.emotions, place: m.ai.place,
           })),
         }),
-        signal: AbortSignal.timeout(9000),
+        signal: AbortSignal.timeout(14000), // server: 9 s across models + 3 s wrong-script retry
       });
       if (!res.ok) throw new Error(String(res.status));
       const ai = await res.json();

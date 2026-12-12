@@ -104,6 +104,7 @@ export function Settings() {
             options={[{ v: 'light', label: t('set.light') }, { v: 'dark', label: t('set.dark') }]} />
         </div>
         <ToggleRow label={t('set.handsFree')} note={t('set.handsFreeNote')} checked={settings.handsFree} onChange={(on) => updateSettings({ handsFree: on })} />
+        <ToggleRow label={t('set.diaryStyle')} note={t('set.diaryStyleNote')} checked={settings.diaryStyle} onChange={(on) => updateSettings({ diaryStyle: on })} />
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">

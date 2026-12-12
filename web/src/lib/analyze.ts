@@ -14,7 +14,7 @@ export async function understand(text: string, uiLang: string, replyLang: string
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ text, replyLang, now: localNow() }),
-      signal: AbortSignal.timeout(9000),
+      signal: AbortSignal.timeout(14000), // server: 9 s across models + 3 s wrong-script retry
     });
     if (!res.ok) throw new Error(String(res.status));
     const g = await res.json();

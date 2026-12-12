@@ -100,10 +100,11 @@ export function makeTitle(category: string | null, emotions: string[], uiLang: s
   return table[cat] ?? table.daily;
 }
 
+export const sentences = (text: string) => text.split(/(?<=[.!?।])\s+/).filter(Boolean);
+
 /** First one or two sentences of the user's own words — a summary that can't invent anything. */
 export function summarize(text: string): string {
-  const sentences = text.replace(/\s+/g, ' ').trim().split(/(?<=[.!?।])\s+/).filter(Boolean);
-  const s = sentences.slice(0, 2).join(' ');
+  const s = sentences(text.replace(/\s+/g, ' ').trim()).slice(0, 2).join(' ');
   return s.length > 220 ? s.slice(0, 217).trimEnd() + '…' : s;
 }
 

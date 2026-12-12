@@ -1,11 +1,11 @@
 import { Suspense, lazy, useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Mic, Search } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page, stickyHeader } from '../components/Layout';
-import { EmotionChip, Label } from '../components/ui';
+import { Button, EmotionChip, Label } from '../components/ui';
 import { MemoryThumb } from '../components/Photos';
 import { EMOTIONS, searchText, textOf } from '../lib/memoryAI';
-import { useRoute } from '../lib/router';
+import { navigate, useRoute } from '../lib/router';
 import { useAppState } from '../lib/store';
 import { useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
@@ -19,7 +19,7 @@ type Filter = 'all' | 'favourites' | 'audio' | 'archived' | 'hidden' | string; /
 
 export function Memories() {
   const { t, locale } = useT();
-  const { memories: all } = useAppState();
+  const { memories: all, settings } = useAppState();
   const memories = useMemo(() => all.filter((m) => !m.status), [all]);
   const streak = streakDays(memories);
   const { query } = useRoute();
@@ -71,6 +71,11 @@ export function Memories() {
 
   const timeline = (
     <section className="flex min-w-0 flex-col gap-4" aria-label={t('mem.timeline')}>
+      {settings.diaryStyle && memories.length > 0 && (
+        <Button variant="primary" onClick={() => navigate('/book')}>
+          <BookOpen size={20} aria-hidden />{t('book.open')}
+        </Button>
+      )}
       <WeekStrip memories={memories} locale={locale} label={t('mem.thisWeek')}
         onPick={(d) => { const day = new Date(d); setMonth(new Date(day.getFullYear(), day.getMonth(), 1)); setSelectedDay(d); setTab('calendar'); }} />
       <label className="flex min-h-13 items-center gap-2.5 rounded-2xl border-[1.5px] border-line-strong bg-surface px-4 text-muted focus-within:border-primary">

@@ -13,6 +13,7 @@ import { Ask } from './screens/Ask';
 import { Home } from './screens/Home';
 import { Memories } from './screens/Memories';
 import { MemoryDetail } from './screens/MemoryDetail';
+import { DiaryBook } from './screens/DiaryBook';
 import { RecordFlow } from './screens/RecordFlow';
 import { Settings } from './screens/Settings';
 import { Welcome } from './screens/Welcome';
@@ -72,6 +73,7 @@ export default function App() {
   let content;
   if (page === 'record') content = <RecordFlow key={window.location.hash} />;
   else if (page === 'memory' && id) content = <MemoryDetail id={id} />;
+  else if (page === 'book') content = <DiaryBook id={id} />;
   else if (page === 'settings') content = <Layout tab="settings"><Settings /></Layout>;
   else if (page === 'memories') content = <Layout tab="memories"><Memories /></Layout>;
   else if (page === 'ask') content = <Layout tab="ask"><Ask /></Layout>;

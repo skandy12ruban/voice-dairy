@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, UserRound, WifiOff } from 'lucide-react';
+import { BookOpen, ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, UserRound, WifiOff } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
@@ -20,6 +20,7 @@ import { PinSheet } from '../components/PinSheet';
 import { ReadAloud } from '../components/ReadAloud';
 import { Photos } from '../components/Photos';
 import { SupportCard } from '../components/SupportCard';
+import { DiaryPage } from '../components/DiaryPage';
 import { inCrisis } from '../lib/safety';
 import { toB64 } from '../lib/backup';
 import { memoryToMessage, memoryToText } from '../lib/shareText';
@@ -47,7 +48,7 @@ async function shareFile(name: string, blob: Blob) {
 
 export function MemoryDetail({ id }: { id: string }) {
   const { t, locale } = useT();
-  const { memories } = useAppState();
+  const { memories, settings } = useAppState();
   const m = memories.find((x) => x.id === id);
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState('');
@@ -87,6 +88,17 @@ export function MemoryDetail({ id }: { id: string }) {
   }
 
   const text = textOf(m);
+  const diary = settings.diaryStyle && !editing; // editing always uses the plain form
+  const when = new Date(m.memoryDate).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' });
+  const summary = (
+    <section className="flex flex-col gap-1.5">
+      <Label>{t('review.summary')}</Label>
+      <p className="m-0 text-base leading-relaxed text-body">{m.ai.summary}</p>
+    </section>
+  );
+  const original = m.editedTranscript && !editing && (
+    <details className="text-[0.9375rem] text-muted"><summary className="cursor-pointer">{t('detail.original')}</summary><p className="m-0 mt-1">{m.originalTranscript}</p></details>
+  );
   const startEdit = () => { setTitle(m.ai.title); setBody(text); setEmotions(m.ai.emotions); setEditing(true); };
   const saveEdit = () => {
     updateMemory(m.id, {
@@ -160,7 +172,7 @@ export function MemoryDetail({ id }: { id: string }) {
           <input value={title} onChange={(e) => setTitle(e.target.value)} aria-label={t('reflect.titleLabel')}
             className="rounded-xl border-[1.5px] border-line-strong bg-surface px-3 py-2 text-[1.75rem] font-bold text-ink outline-none focus:border-primary" />
         ) : <h1 className="m-0 text-[1.75rem] leading-tight font-bold">{m.ai.title}</h1>}
-        <span className="text-base text-muted">{new Date(m.memoryDate).toLocaleString(locale, { dateStyle: 'full', timeStyle: 'short' })}</span>
+        {!diary && <span className="text-base text-muted">{when}</span>}
         {editing && (
           <div className="-mx-1 mt-1 flex gap-2 overflow-x-auto px-1 pb-1">
             {EMOTIONS.map((e) => (
@@ -200,6 +212,17 @@ export function MemoryDetail({ id }: { id: string }) {
         )}
       </Card>
 
+      {diary ? (
+        <>
+          <DiaryPage date={when} corner={m.ai.place} className="min-h-[75dvh]"><p className="m-0 whitespace-pre-line">{text}</p></DiaryPage>
+          {original}
+          <div className="flex items-center gap-2">
+            {!m.status && <Button onClick={() => navigate(`/book/${m.id}`)}><BookOpen size={18} aria-hidden />{t('book.open')}</Button>}
+            <ReadAloud text={text} />
+          </div>
+          <Card className="p-4">{summary}</Card>
+        </>
+      ) : (
       <Card className="flex flex-col gap-3 p-4">
       <section className="flex flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
@@ -210,15 +233,11 @@ export function MemoryDetail({ id }: { id: string }) {
           <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={5} aria-label={t('review.whatYouSaid')}
             className="w-full rounded-2xl border-[1.5px] border-line-strong bg-surface p-3.5 text-lg text-ink outline-none focus:border-primary" />
         ) : <p className="m-0 text-lg leading-relaxed">{text}</p>}
-        {m.editedTranscript && !editing && (
-          <details className="text-[0.9375rem] text-muted"><summary className="cursor-pointer">{t('detail.original')}</summary><p className="m-0 mt-1">{m.originalTranscript}</p></details>
-        )}
+        {original}
       </section>
-        <section className="flex flex-col gap-1.5 border-t border-line pt-3">
-          <Label>{t('review.summary')}</Label>
-          <p className="m-0 text-base leading-relaxed text-body">{m.ai.summary}</p>
-        </section>
+        <div className="border-t border-line pt-3">{summary}</div>
       </Card>
+      )}
 
       {inCrisis(text) && <SupportCard />}
 

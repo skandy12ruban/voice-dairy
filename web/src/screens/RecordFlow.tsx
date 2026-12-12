@@ -12,6 +12,7 @@ import { type Reminder, setReminder } from '../lib/reminders';
 import { type Live, startLiveSpeech } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
+import { DiaryInk, DiaryPage } from '../components/DiaryPage';
 import { ReadAloud } from '../components/ReadAloud';
 import { CATEGORIES, EMOTIONS, memoryDateFrom, summarize } from '../lib/memoryAI';
 import { useRecorder } from '../lib/recorder';
@@ -39,13 +40,14 @@ export function RecordFlow() {
   const { settings } = useAppState();
   const { query } = useRoute();
   const rec = useRecorder();
+  const today = new Date().toLocaleDateString(locale, { dateStyle: 'full' });
 
   const [step, setStep] = useState<Step>('record');
   const [stage, setStage] = useState(0);
   const [problem, setProblem] = useState<Problem>(null);
   const [audio, setAudio] = useState<{ id: string; blob: Blob; durationSec: number } | null>(null);
   const [stats, setStats] = useState({ peak: 1, avgRms: 0 });
-  const [live, setLive] = useState('');
+  const [live, setLive] = useState({ f: '', i: '' }); // recognizer's settled words, and the ones it may still change
   const [liveFinal, setLiveFinal] = useState('');
   const [partial, setPartial] = useState(''); // transcript of the clips finished so far, shown while the last one is pending
   const tx = useRef<ReturnType<typeof createStreamTranscriber> | null>(null);
@@ -69,6 +71,7 @@ export function RecordFlow() {
   const liveRef = useRef<Live | null>(null);
   // What the phone/browser recognizer heard for the latest recording; used when the speech server can't be reached.
   const heardRef = useRef<Promise<string>>(Promise.resolve(''));
+  const draftSaved = useRef<Promise<void>>(Promise.resolve());
   const locRef = useRef<Memory['location']>(undefined);
   const started = useRef(false);
   const voice = useListen();
@@ -109,7 +112,7 @@ export function RecordFlow() {
   const recording = rec.state === 'recording' || rec.state === 'paused';
 
   async function onStart() {
-    setLive(''); setPartial('');
+    setLive({ f: '', i: '' }); setPartial('');
     const stream = createStreamTranscriber(CANDIDATES, setPartial, getState().settings.speechLang);
     tx.current = stream;
     // Default: a pause to think must not end the memory, so only a full minute of silence stops it. Hands-free (opt-in)
@@ -118,7 +121,10 @@ export function RecordFlow() {
     // 5 s measured as accurate as 10 s (0.97 vs script); 4 s dropped to 0.87 and 3 s to 0.52, so don't go lower.
     const quiet = getState().settings.handsFree ? { silenceMs: 3_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
     if (await rec.start({ ...quiet, maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
-      liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => setLive(`${f} ${i}`.trim()));
+      liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => {
+        f = f.trim(); i = i.trim();
+        setLive((l) => (l.f === f && l.i === i ? l : { f, i })); // same object: React skips the re-render
+      });
       // Asked only once the mic is granted: one prompt at a time, and on Android two overlapping prompts crash
       // Capacitor (its web view keeps a single pending permission callback). Fetched while the person talks;
       // denied or slow just means no pin.
@@ -136,7 +142,7 @@ export function RecordFlow() {
     if (!res) return;
     const id = newId();
     setStep('processing'); setStage(0);
-    putAudio(id, res.blob)
+    draftSaved.current = putAudio(id, res.blob)
       .then(() => setDraft({ audioId: id, durationSec: res.durationSec, createdAt: new Date().toISOString() }))
       .catch(() => { /* storage full: still transcribe */ });
     setAudio({ id, blob: res.blob, durationSec: res.durationSec });
@@ -155,6 +161,8 @@ export function RecordFlow() {
       setText(r.text); setWords(r.words); setDetected(r.detectedLanguage);
       setEngine(r.fallbackReason ? 'fallback' : r.engine);
       const p = checkVoice(r, s.peak, s.avgRms);
+      // Nothing said: don't keep it as an "unfinished memory" to resume (awaited, so a late draft save can't bring it back).
+      if (p === 'silence') draftSaved.current.then(discardDraft);
       if (p) setProblem(p);
       else { setEditing(false); setStep('confirm'); }
     } catch (e) {
@@ -366,10 +374,17 @@ export function RecordFlow() {
     return () => { root.removeProperty('--status-bg'); };
   }, [step]);
 
+  const sideDiary = settings.diaryStyle && step === 'record';
+  const diaryPage = (
+    <DiaryPage date={today} className="lg:flex-1">
+      <DiaryInk final={live.f || partial} interim={live.i} writing={rec.state === 'recording'} />
+    </DiaryPage>
+  );
+
   return (
-    <div key={step} className="fade-in mx-auto flex h-(--app-h) w-full max-w-[640px] flex-col gap-4 overflow-hidden px-5 pt-8 pb-4 sm:px-8">
+    <div key={step} className={`fade-in mx-auto flex h-(--app-h) w-full max-w-[640px] flex-col gap-4 overflow-hidden px-5 pt-8 pb-4 sm:px-8 ${sideDiary ? 'lg:max-w-[1180px] lg:flex-row lg:gap-10' : ''}`}>
       {step === 'record' && (
-        <div className="flex min-h-0 flex-1 flex-col items-center gap-5 text-center">
+        <div className="flex min-h-0 flex-1 flex-col items-center gap-5 text-center lg:min-w-0">
           {/* full-bleed wash so the tint has no hard box edges */}
           <div aria-hidden className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[60dvh]"
             style={{ background: 'linear-gradient(180deg, var(--color-lav-soft) 0%, transparent 100%)' }} />
@@ -395,11 +410,15 @@ export function RecordFlow() {
               <span className="text-[2.75rem] font-bold tabular-nums" aria-live="off">{fmtDuration(rec.elapsed)}</span>
               <Waveform meter={rec.meter} />
               <div className="min-h-0 w-full flex-1 overflow-y-auto">
-                {live && (
-                  <div className="rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">
-                    <Label>{t('rec.liveText')}</Label>{live}
-                  </div>
-                )}
+                {settings.diaryStyle
+                  // Shown from the first second, and fed by the server's 5 s transcript when the browser recognizer is silent
+                  // (no Web Speech API, or it doesn't support the language).
+                  ? <div className="lg:hidden">{diaryPage}</div>
+                  : (live.f || live.i) && (
+                    <div className="rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">
+                      <Label>{t('rec.liveText')}</Label>{`${live.f} ${live.i}`.trim()}
+                    </div>
+                  )}
               </div>
               <div className="grid w-full grid-cols-2 gap-3.5">
                 {rec.state === 'paused'
@@ -419,6 +438,8 @@ export function RecordFlow() {
           )}
         </div>
       )}
+      {/* Desktop: the page sits beside the controls, open and waiting before the first word. Phones keep it inline above. */}
+      {sideDiary && <div className="hidden lg:flex lg:flex-[1.2] lg:flex-col">{diaryPage}</div>}
 
       {step === 'processing' && (
         <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-6 overflow-y-auto" aria-live="polite">
@@ -434,7 +455,9 @@ export function RecordFlow() {
               </li>
             ))}
           </ol>
-          {partial && <p className="m-0 w-full rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">{partial}</p>}
+          {partial && (settings.diaryStyle
+            ? <DiaryPage date={today}><DiaryInk final={partial} /></DiaryPage>
+            : <p className="m-0 w-full rounded-[18px] border border-line bg-surface px-4 py-3 text-left text-[1.0625rem] text-muted">{partial}</p>)}
         </div>
       )}
 
