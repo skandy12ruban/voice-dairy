@@ -76,7 +76,7 @@ export function parseBackup(data: unknown): Memory[] {
     return [{
       id: m.id.slice(0, 100), createdAt: m.createdAt!, memoryDate: m.memoryDate!, language: str(m.language, 10) || 'en',
       originalTranscript: str(m.originalTranscript), editedTranscript: str(m.editedTranscript) || undefined, transcriptStatus: 'confirmed',
-      engine: (['wispr', 'local', 'browser', 'typed'] as const).find((e) => e === m.engine) ?? 'typed',
+      engine: (['wispr', 'local', 'device', 'browser', 'typed'] as const).find((e) => e === m.engine) ?? 'typed',
       followUps: (Array.isArray(m.followUps) ? m.followUps : []).flatMap((f) =>
         f && typeof f.question === 'string' && typeof f.answer === 'string'
           ? [{ question: str(f.question, 1000), answer: str(f.answer), audioId: typeof f.audioId === 'string' ? f.audioId : undefined }] : []),
@@ -146,6 +146,7 @@ export const newId = () => (crypto.randomUUID?.() ?? `${Date.now()}-${Math.rando
 export async function startOver() {
   wiping = true;
   await clearAudio().catch(() => {});
+  await import('./reminders').then((r) => r.cancelAllReminders()).catch(() => {}); // a fresh start has no reminders
   try {
     localStorage.clear();
     sessionStorage.clear();

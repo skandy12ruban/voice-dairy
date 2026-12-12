@@ -29,6 +29,10 @@ class AudioError(ValueError):
     pass
 
 
+class AudioTooLong(AudioError):
+    """Over MAX_AUDIO_S: answered with 413, so the app can tell it from an unreadable file."""
+
+
 def wispr_key() -> str:
     return os.getenv("WISPR_FLOW_API_KEY", "").strip()
 
@@ -56,7 +60,7 @@ def decode_audio(data: bytes) -> np.ndarray:
                     n += a.size
                     # Checked while decoding: a tiny low-bitrate file can hold hours of audio (decode bomb).
                     if n > MAX_AUDIO_S * 16000:
-                        raise AudioError(f"audio longer than {MAX_AUDIO_S} s")
+                        raise AudioTooLong(f"audio longer than {MAX_AUDIO_S} s")
                     out.append(a)
     except AudioError:
         raise
@@ -84,7 +88,7 @@ def decode_wav(data: bytes) -> np.ndarray:
             if w.getsampwidth() != 2 or w.getnchannels() != 1 or w.getframerate() != 16000:
                 raise AudioError("audio must be 16 kHz mono 16-bit WAV")
             if w.getnframes() > MAX_AUDIO_S * 16000:
-                raise AudioError(f"audio longer than {MAX_AUDIO_S} s")
+                raise AudioTooLong(f"audio longer than {MAX_AUDIO_S} s")
             frames = w.readframes(w.getnframes())
     except (wave.Error, EOFError) as e:  # EOFError: truncated or non-WAV bytes
         raise AudioError(f"invalid WAV: {e}") from e

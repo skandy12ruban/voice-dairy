@@ -13,7 +13,26 @@ export function localNow(d = new Date()): string {
 export async function setReminder(r: Reminder, body: string): Promise<boolean> {
   if ((await LocalNotifications.requestPermissions()).display !== 'granted') return false;
   await LocalNotifications.schedule({
-    notifications: [{ id: Math.floor(Math.random() * 2 ** 31), title: r.what, body, schedule: { at: new Date(r.when), allowWhileIdle: true } }],
+    // id 1 is the daily reminder
+    notifications: [{ id: 2 + Math.floor(Math.random() * (2 ** 31 - 2)), title: r.what, body, schedule: { at: new Date(r.when), allowWhileIdle: true } }],
   });
+  return true;
+}
+
+/** Starting over: every scheduled notification goes, the daily one and those set from memories. */
+export async function cancelAllReminders() {
+  const { notifications } = await LocalNotifications.getPending();
+  if (notifications.length) await LocalNotifications.cancel({ notifications });
+}
+
+const DAILY_ID = 1; // fixed, so a new time replaces the old one
+
+/** Every day at `time` ("HH:MM"), or off with null. False when notifications are not allowed. */
+export async function setDailyReminder(time: string | null, title = '', body = ''): Promise<boolean> {
+  await LocalNotifications.cancel({ notifications: [{ id: DAILY_ID }] }).catch(() => {});
+  if (!time) return true;
+  if ((await LocalNotifications.requestPermissions()).display !== 'granted') return false;
+  const [hour, minute] = time.split(':').map(Number);
+  await LocalNotifications.schedule({ notifications: [{ id: DAILY_ID, title, body, schedule: { on: { hour, minute }, allowWhileIdle: true } }] });
   return true;
 }

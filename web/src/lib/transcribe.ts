@@ -1,20 +1,22 @@
 import type { TranscribeResult } from './types';
 import { markActivity } from './tts';
-import { toB64 } from './backup';
+import { blobToB64 } from './backup';
 import { apiUrl } from './api';
+import { modelState, offlineAllowed, transcribeOffline } from './offlineAsr';
 
 export class TranscribeError extends Error {
-  constructor(public kind: 'network' | 'audio' | 'server', message: string) {
+  constructor(public kind: 'network' | 'audio' | 'tooLong' | 'server', message: string) {
     super(message);
   }
 }
 
 export async function transcribeBlob(blob: Blob, languages: string[], prefer?: string, context?: string): Promise<TranscribeResult> {
   markActivity();
+  if (!navigator.onLine) return offlineOr(new TranscribeError('network', 'No connection')); // don't wait for a fetch that can't work
   let audio: string;
   try {
     // The recorder's own Opus/WebM (or Safari's MP4) as is: the server decodes it. ~14x smaller than 16 kHz WAV, and no decode on the phone.
-    audio = toB64(new Uint8Array(await blob.arrayBuffer()));
+    audio = await blobToB64(blob);
   } catch {
     throw new TranscribeError('audio', 'Could not read the recording');
   }
@@ -24,15 +26,30 @@ export async function transcribeBlob(blob: Blob, languages: string[], prefer?: s
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ audio, languages, prefer, context }),
-      // A stalled server shows the retry / type-instead sheet, not an endless spinner. 200 KB is about a minute of speech.
-      signal: AbortSignal.timeout(blob.size > 200_000 ? 60_000 : 20_000),
+      // A stalled server shows the retry / type-instead sheet, not an endless spinner. At 24 kbps, bytes / 3 is about the
+      // recording's length in ms: the server needs ~0.6x that, so a whole long memory (transcribed again) isn't cut off.
+      signal: AbortSignal.timeout(Math.max(20_000, blob.size / 3)),
     });
   } catch {
-    throw new TranscribeError('network', 'Could not reach the server');
+    return offlineOr(new TranscribeError('network', 'Could not reach the server'));
   }
+  if (res.status === 413) throw new TranscribeError('tooLong', await res.text()); // over the server's 4 minutes
   if (res.status === 400) throw new TranscribeError('audio', await res.text());
-  if (!res.ok) throw new TranscribeError(res.status >= 502 ? 'network' : 'server', `Server error ${res.status}`);
+  if (res.status >= 502) return offlineOr(new TranscribeError('network', `Server error ${res.status}`));
+  if (!res.ok) throw new TranscribeError('server', `Server error ${res.status}`);
   return res.json();
+
+  // The phone's own Whisper is only for a phone with no network at all, once its model is downloaded and the person has
+  // said yes (asked once per spell offline). Online, the server always transcribes; a server problem then shows as one
+  // (retry / type instead), never as a silent switch. Its own failure counts as an audio problem, not "offline".
+  async function offlineOr(e: TranscribeError): Promise<TranscribeResult> {
+    if (navigator.onLine || (await modelState()) !== 'ready' || !(await offlineAllowed())) throw e;
+    try {
+      return await transcribeOffline(blob, languages, prefer, context);
+    } catch (err) {
+      throw new TranscribeError('audio', (err as Error)?.message ?? 'On-device transcription failed');
+    }
+  }
 }
 
 const INDIC = /[\u0900-\u0DFF]/;

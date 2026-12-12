@@ -2,6 +2,7 @@
 // the notes themselves stay readable in local storage (it is a lock, not encryption). Backups are encrypted.
 import { useSyncExternalStore } from 'react';
 import { deleteMemory, getState, updateSettings } from './store';
+import { verifyBiometric } from './appLock';
 
 let unlocked = false;
 let wrong = 0;
@@ -39,12 +40,21 @@ export async function checkPin(pin: string): Promise<boolean> {
   return ok;
 }
 
+/** Face ID / fingerprint passed instead of the PIN (lib/appLock.ts checks it). */
+export const unlockByBiometric = () => { wrong = 0; setUnlocked(true); };
+
+/** What "Forgot PIN" may do. A reset clears the PIN and the app lock with it, so while the lock is on only the owner
+ *  (Face ID / fingerprint) may reset; anyone else can only erase the diary and start again. */
+export async function forgotPinChoice(reason: string, cancel: string): Promise<'reset' | 'erase'> {
+  return !getState().settings.appLock || (await verifyBiometric(reason, cancel)) ? 'reset' : 'erase';
+}
+
 /** Forgotten PIN: there is no account to prove who you are, so the hidden memories go with it.
  *  They can come back from an encrypted backup. Returns how many were deleted. */
 export async function resetPin() {
   const hidden = getState().memories.filter((m) => m.status === 'hidden');
   for (const m of hidden) await deleteMemory(m.id);
-  updateSettings({ pinHash: undefined });
+  updateSettings({ pinHash: undefined, appLock: false }); // no PIN left to lock the app with
   wrong = 0; waitUntil = 0;
   setUnlocked(false);
   return hidden.length;

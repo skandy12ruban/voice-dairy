@@ -23,8 +23,10 @@
     "@capacitor/ios": "^9.1.1",
     "@capacitor/local-notifications": "^9.0.0",
     "@capacitor/share": "^9.0.2",
+    "biometric-unlock": "file:plugins/biometric-unlock",
     "leaflet": "^1.9.4",
     "lucide-react": "^0.460.0",
+    "offline-whisper": "file:plugins/offline-whisper",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },

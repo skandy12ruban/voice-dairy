@@ -2,7 +2,7 @@ import { Suspense, lazy, useState } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { Directory, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, MapPin, MoreHorizontal, Pencil, Plus, Trash2, UserRound, Volume2 } from 'lucide-react';
+import { ChevronLeft, Download, FileText, Archive, EyeOff, Heart, Loader2, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Share2, Trash2, UserRound, Volume2, WifiOff } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, Sheet, fmtDuration, toast } from '../components/ui';
@@ -12,13 +12,17 @@ import { EMOTIONS, textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { deleteMemory, deleteRecording, updateMemory, useAppState } from '../lib/store';
 import { speak } from '../lib/tts';
-import type { Memory } from '../lib/types';
+import type { Memory, TranscribeResult } from '../lib/types';
+import { CANDIDATES } from '../lib/languages';
+import { TranscribeError, fixScript } from '../lib/transcribe';
+import { transcribeRecording } from '../lib/longAudio';
 import { hasPin, useUnlocked } from '../lib/pin';
 import { PinSheet } from '../components/PinSheet';
 import { Photos } from '../components/Photos';
 import { SupportCard } from '../components/SupportCard';
 import { inCrisis } from '../lib/safety';
 import { toB64 } from '../lib/backup';
+import { memoryToMessage, memoryToText } from '../lib/shareText';
 
 const LocationPicker = lazy(() => import('../components/LocationPicker')); // Leaflet loads only when opened
 
@@ -41,14 +45,6 @@ async function shareFile(name: string, blob: Blob) {
   await Share.share({ files: [uri] });
 }
 
-export function memoryToText(m: Memory) {
-  return [
-    m.ai.title, new Date(m.memoryDate).toLocaleString(), '',
-    textOf(m),
-    ...m.followUps.flatMap((f) => ['', `Q: ${f.question}`, `A: ${f.answer}`]),
-  ].join('\n');
-}
-
 export function MemoryDetail({ id }: { id: string }) {
   const { t, locale } = useT();
   const { memories } = useAppState();
@@ -64,6 +60,8 @@ export function MemoryDetail({ id }: { id: string }) {
   const [pinFor, setPinFor] = useState<'view' | 'hide' | null>(null);
   const [picking, setPicking] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
+  const [retxBusy, setRetxBusy] = useState(false);
+  const [retx, setRetx] = useState<TranscribeResult | null>(null); // a new transcript, shown before it replaces the text
   const unlocked = useUnlocked();
 
   if (!m) {
@@ -109,9 +107,39 @@ export function MemoryDetail({ id }: { id: string }) {
   };
 
   const hasAudio = !!m.audioId && !audioMissing;
+  // Transcribe the saved recording again, e.g. a memory made offline, now that the server can be reached.
+  const retranscribe = async () => {
+    if (!navigator.onLine) return toast(t('detail.retxOffline'));
+    const blob = m.audioId && (await getAudio(m.audioId));
+    if (!blob) return setAudioMissing(true);
+    setRetxBusy(true);
+    try {
+      const r = await fixScript(await transcribeRecording(blob, CANDIDATES, m.language));
+      if (r.silent || !r.text.trim()) toast(t('detail.retxNothing')); else setRetx(r);
+    } catch (e) {
+      const kind = e instanceof TranscribeError ? e.kind : 'network';
+      toast(t(kind === 'audio' ? 'p.audioTitle' : kind === 'tooLong' ? 'detail.retxTooLong' : 'p.networkTitle'));
+    } finally {
+      setRetxBusy(false);
+    }
+  };
+  const applyRetx = (r: TranscribeResult) => {
+    // Replaces what is shown (an earlier edit too): the person saw both texts and chose the new one.
+    updateMemory(m.id, { originalTranscript: r.text, editedTranscript: undefined, engine: r.engine, language: r.detectedLanguage ?? m.language });
+    setRetx(null);
+    toast(t('review.saved'));
+  };
   const setStatus = (status: Memory['status']) => {
     updateMemory(m.id, { status });
     toast(t(status === 'archived' ? 'detail.archivedToast' : status === 'hidden' ? 'detail.hiddenToast' : 'detail.restoredToast'));
+  };
+
+  // The phone's share sheet (WhatsApp, Messages, Telegram...; the plugin uses navigator.share in browsers);
+  // a browser without one gets the text copied.
+  const share = async () => {
+    const text = memoryToMessage(m, locale, t('detail.shareFooter'));
+    if (!(await Share.canShare()).value) return navigator.clipboard.writeText(text).then(() => toast(t('detail.copied')));
+    await Share.share({ text }).catch(() => {}); // rejects when the share sheet is closed
   };
 
   return (
@@ -119,6 +147,7 @@ export function MemoryDetail({ id }: { id: string }) {
       <div className={`${stickyHeader} flex items-center justify-between`}>
         <IconButton label={t('c.back')} onClick={() => history.length > 1 ? history.back() : navigate('/memories')}><ChevronLeft aria-hidden /></IconButton>
         <div className="flex gap-2">
+          {!editing && <IconButton label={t('detail.share')} onClick={share}><Share2 aria-hidden /></IconButton>}
           <IconButton label={t('detail.favourite')} aria-pressed={m.favourite} onClick={() => updateMemory(m.id, { favourite: !m.favourite })}
             className={m.favourite ? 'border-0 bg-peach text-peach-ink' : ''}><Heart fill={m.favourite ? 'currentColor' : 'none'} aria-hidden /></IconButton>
           {editing ? <Button size="sm" variant="primary" onClick={saveEdit}>{t('c.save')}</Button>
@@ -145,6 +174,7 @@ export function MemoryDetail({ id }: { id: string }) {
           {m.ai.category && <Chip>{t(`cat.${m.ai.category}` as Key)}</Chip>}
           {m.ai.people.map((p) => <Chip key={p} tone="lav"><UserRound size={14} aria-hidden />{p}</Chip>)}
           {m.status && <Chip tone="sand" dashed>{m.status === 'hidden' ? <EyeOff size={14} aria-hidden /> : <Archive size={14} aria-hidden />}{t(`detail.${m.status}Note`)}</Chip>}
+          {m.engine === 'device' && <Chip tone="sand"><WifiOff size={14} aria-hidden />{t('detail.offlineNote')}</Chip>}
           {m.ai.place && <Chip tone="sage"><MapPin size={14} aria-hidden />{m.ai.place}</Chip>}
           {m.location && (
             <a href={`https://www.openstreetmap.org/?mlat=${m.location.lat}&mlon=${m.location.lon}#map=16/${m.location.lat}/${m.location.lon}`}
@@ -163,6 +193,11 @@ export function MemoryDetail({ id }: { id: string }) {
           : <p className="m-0 text-base text-muted">{t('detail.noRecording')}{m.durationSec ? ` · ${fmtDuration(m.durationSec)}` : ''}</p>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" onClick={() => speak(`${m.ai.title}. ${text}`)}><Volume2 size={18} aria-hidden />{t('detail.readText')}</Button>
+          {hasAudio && (
+            <Button size="sm" disabled={retxBusy} onClick={retranscribe}>
+              {retxBusy ? <Loader2 size={18} className="animate-spin" aria-hidden /> : <RotateCcw size={18} aria-hidden />}{t('detail.retx')}
+            </Button>
+          )}
         </div>
       </Card>
 
@@ -224,6 +259,18 @@ export function MemoryDetail({ id }: { id: string }) {
           <Button variant="danger" onClick={() => setConfirm('memory')}><Trash2 size={18} aria-hidden />{t('detail.deleteMemory')}</Button>
           <Button variant="ghost" onClick={() => setMoreOpen(false)}>{t('c.cancel')}</Button>
         </div>
+      </Sheet>
+
+      <Sheet open={!!retx} onClose={() => setRetx(null)} label={t('detail.retxTitle')}>
+        {retx && (<>
+          <h2 className="m-0 text-[1.375rem] font-bold">{t('detail.retxTitle')}</h2>
+          <p className="mt-1 mb-3 text-base text-muted">{t('detail.retxBody')}</p>
+          <p className="m-0 mb-5 max-h-[40dvh] overflow-y-auto rounded-2xl bg-soft p-3.5 text-lg leading-relaxed">{retx.text}</p>
+          <div className="grid grid-cols-2 gap-3">
+            <Button onClick={() => setRetx(null)}>{t('detail.retxKeep')}</Button>
+            <Button variant="primary" onClick={() => applyRetx(retx)}>{t('detail.retxUse')}</Button>
+          </div>
+        </>)}
       </Sheet>
 
       <Sheet open={picking} onClose={() => setPicking(false)} label={t('loc.title')}>
