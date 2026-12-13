@@ -12,6 +12,7 @@ import type { Memory } from '../lib/types';
 import { WriterDoor } from './Writer';
 
 const PROMPTS = 8;
+const IDEAS = 3;
 
 export function streakDays(memories: Memory[], now = new Date()): number {
   const days = new Set(memories.map((m) => new Date(m.memoryDate).toDateString()));
@@ -34,7 +35,9 @@ function RotatingPrompt({ memories }: { memories: Memory[] }) {
     });
     return () => { live = false; };
   }, [memories, lang]);
-  const count = ideas.length || PROMPTS;
+  // Always three of the person's own questions; fewer from Gemini are topped up with the built-in prompts.
+  const shown = ideas.length ? [...ideas, ...Array.from({ length: IDEAS - ideas.length }, (_, i) => t(`prompt.${i % PROMPTS}` as Key))] : null;
+  const count = shown?.length ?? PROMPTS;
   useEffect(() => {
     const id = setInterval(() => setPrompt((n) => (n + 1) % count), 6000);
     return () => clearInterval(id);
@@ -42,7 +45,7 @@ function RotatingPrompt({ memories }: { memories: Memory[] }) {
   // No aria-live: a screen reader shouldn't announce every rotation.
   return (
     <span key={prompt} className="fade-in flex min-h-[2.75em] items-center text-lg leading-snug text-body">
-      {ideas.length ? ideas[prompt % count] : t(`prompt.${prompt % PROMPTS}` as Key)}
+      {shown ? shown[prompt % count] : t(`prompt.${prompt % PROMPTS}` as Key)}
     </span>
   );
 }

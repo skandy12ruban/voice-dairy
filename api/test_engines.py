@@ -358,9 +358,9 @@ def test_english_fix_skipped_without_key_or_for_english(monkeypatch):
 def test_ideas_from_recent_entries(monkeypatch):
     seen = {}
     monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema: seen.update(user=user)
-                        or {"questions": ["  How is Karthik doing?  ", "", "x" * 300]})
+                        or {"questions": ["  How is Karthik doing?  ", "", "x" * 300, "fourth?", "fifth?"]})
     out = engines.ideas_gemini([{"id": "m1", "date": "2026-11-28", "title": "Karthik|came", "text": "Grandson\nvisited"}], "en", "2026-11-30")
-    assert out["questions"] == ["How is Karthik doing?", "x" * 160]
+    assert out["questions"] == ["How is Karthik doing?", "x" * 160, "fourth?"]
     assert seen["user"].splitlines()[-1] == "2 days ago (Saturday)|Karthik came|Grandson visited"
 
 

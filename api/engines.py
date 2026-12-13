@@ -1065,7 +1065,7 @@ def answer_gemini(question: str, memories: list[dict], ui_lang: str, today: str,
 
 
 IDEAS_SYSTEM = (
-    "An older adult in India keeps a voice diary. From their recent entries, write questions that make them want to tap "
+    "An older adult in India keeps a voice diary. From their recent entries, write exactly 3 questions, each about a different entry or moment, that make them want to tap "
     "record today: what happened next, how a person they mentioned is doing, how a plan went, a happy moment to tell more "
     "about. Each one stands on its own (names the person, place or event), is warm and under 15 words, and is in "
     "reply_language. Use only what the entries say; never invent people or events, and never make a worry sound bigger. "
@@ -1073,7 +1073,7 @@ IDEAS_SYSTEM = (
 )
 IDEAS_SCHEMA = {
     "type": "OBJECT",
-    "properties": {"questions": {"type": "ARRAY", "minItems": 1, "maxItems": 5, "items": {"type": "STRING"}}},
+    "properties": {"questions": {"type": "ARRAY", "minItems": 3, "maxItems": 3, "items": {"type": "STRING"}}},
     "required": ["questions"],
 }
 
@@ -1083,7 +1083,7 @@ def ideas_gemini(memories: list[dict], ui_lang: str, today: str) -> dict:
     user = (f"today: {today}\nreply_language: {LANG_NAMES.get(ui_lang, 'English')}\n"
             f"entries[{len(memories)}]: when|title|text\n{rows}")
     data = gemini_in_script(IDEAS_SYSTEM, user, IDEAS_SCHEMA, ui_lang, lambda d: d.get("questions") or [])
-    return {"questions": [q for q in (str(x).strip()[:160] for x in data.get("questions") or []) if q][:5]}
+    return {"questions": [q for q in (str(x).strip()[:160] for x in data.get("questions") or []) if q][:3]}
 
 
 # ---------- Place names (OpenStreetMap Nominatim) ----------

@@ -31,7 +31,7 @@ export async function loadIdeas(memories: Memory[], lang: string, now = new Date
     });
     if (!res.ok) return [];
     const { questions } = await res.json();
-    const qs = Array.isArray(questions) ? questions.filter((q): q is string => typeof q === 'string' && !!q.trim()).slice(0, 5) : [];
+    const qs = Array.isArray(questions) ? questions.filter((q): q is string => typeof q === 'string' && !!q.trim()).slice(0, 3) : [];
     if (qs.length) localStorage.setItem(KEY, JSON.stringify({ key, questions: qs }));
     return qs;
   } catch {
