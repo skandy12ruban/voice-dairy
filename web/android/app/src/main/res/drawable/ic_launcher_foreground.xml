@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 
-<!-- Speech bubble and voice bars from public/icon.svg (512 units), scaled 0.18 so they sit inside the adaptive-icon safe zone. -->
+<!-- The diary from public/icon.svg (512 units), scaled 0.15 and centred so it sits inside the adaptive-icon safe zone. -->
 
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp"
     android:viewportWidth="108" android:viewportHeight="108">
-    <group android:translateX="7.92" android:translateY="7.92" android:scaleX="0.18" android:scaleY="0.18">
+    <group android:translateX="14.1" android:translateY="12.75" android:scaleX="0.15" android:scaleY="0.15">
+        <path android:fillColor="#F5A524" android:pathData="M326,380H354V440L340,426L326,440Z"/>
+        <path android:fillColor="#C9B8FF" android:pathData="M186,124H366A26,26 0,0 1,392 150V388A26,26 0,0 1,366 414H186Z"/>
         <path android:fillColor="#FFFFFF"
-            android:pathData="M192,132H320A72,72 0,0 1,392 204V268A72,72 0,0 1,320 340H236L168,396L180,340A72,72 0,0 1,120 268V204A72,72 0,0 1,192 132Z"/>
-        <path android:strokeColor="#5B2EE5" android:strokeWidth="24" android:strokeLineCap="round"
-            android:pathData="M176,226V246M216,200V272M296,200V272M336,226V246"/>
-        <path android:strokeColor="#F5A524" android:strokeWidth="24" android:strokeLineCap="round"
-            android:pathData="M256,182V290"/>
+            android:pathData="M168,110H352A28,28 0,0 1,380 138V374A28,28 0,0 1,352 402H168A28,28 0,0 1,140 374V138A28,28 0,0 1,168 110Z"/>
+        <path android:fillColor="#DCD0FF" android:pathData="M168,110H196V402H168A28,28 0,0 1,140 374V138A28,28 0,0 1,168 110Z"/>
+        <path android:strokeColor="#5B2EE5" android:strokeWidth="16" android:strokeLineCap="round"
+            android:pathData="M240,241V271M264,221V291M288,201V311M312,221V291M336,241V271"/>
     </group>
 </vector>

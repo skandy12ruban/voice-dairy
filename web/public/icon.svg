@@ -7,9 +7,11 @@
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <path fill="#FFFFFF" d="M192 132H320A72 72 0 0 1 392 204V268A72 72 0 0 1 320 340H236L168 396L180 340A72 72 0 0 1 120 268V204A72 72 0 0 1 192 132Z"/>
-  <g fill="none" stroke-linecap="round" stroke-width="24">
-    <path stroke="#5B2EE5" d="M176 226V246M216 200V272M296 200V272M336 226V246"/>
-    <path stroke="#F5A524" d="M256 182V290"/>
+  <g transform="translate(-10 -19)">
+    <path fill="#F5A524" d="M326 380H354V440L340 426L326 440Z"/>
+    <path fill="#C9B8FF" d="M186 124H366A26 26 0 0 1 392 150V388A26 26 0 0 1 366 414H186Z"/>
+    <path fill="#FFFFFF" d="M168 110H352A28 28 0 0 1 380 138V374A28 28 0 0 1 352 402H168A28 28 0 0 1 140 374V138A28 28 0 0 1 168 110Z"/>
+    <path fill="#DCD0FF" d="M168 110H196V402H168A28 28 0 0 1 140 374V138A28 28 0 0 1 168 110Z"/>
+    <path fill="none" stroke="#5B2EE5" stroke-width="16" stroke-linecap="round" d="M240 241V271M264 221V291M288 201V311M312 221V291M336 241V271"/>
   </g>
 </svg>
