@@ -731,7 +731,7 @@ def _gemini_json(system: str, user: str, schema: dict, budget: float | None = No
     # maxOutputTokens: replies are ~110 tokens; the cap bounds cost if a model runs on.
     config = {"responseMimeType": "application/json", "responseSchema": schema, "temperature": 0.2, "maxOutputTokens": max_tokens}
     first = os.getenv("GEMINI_MODEL", "").strip() or GEMINI_FALLBACKS[0]
-    last_error: Exception | None = None
+    failures: list[str] = []  # every model's reason, so the log shows why the first one failed, not only the last
     deadline = time.monotonic() + (budget or GEMINI_BUDGET_S)
     for model in dict.fromkeys([first, *GEMINI_FALLBACKS]):
         remaining = deadline - time.monotonic()
@@ -750,10 +750,10 @@ def _gemini_json(system: str, user: str, schema: dict, budget: float | None = No
                 r.raise_for_status()
             if r.status_code == 200:
                 return json.loads(r.json()["candidates"][0]["content"]["parts"][0]["text"])
-            last_error = RuntimeError(f"{model}: HTTP {r.status_code}")
+            failures.append(f"{model}: HTTP {r.status_code}")
         except (httpx.TransportError, KeyError, IndexError, ValueError) as e:  # timeout/network, or 200 with no candidates/bad JSON: try the next model
-            last_error = e
-    raise last_error or RuntimeError("no Gemini model available")
+            failures.append(f"{model}: {type(e).__name__}")
+    raise RuntimeError("; ".join(failures) or "no Gemini model available")
 
 
 # Indian scripts Whisper writes English words in (மீட்டிங், मीटिंग): language -> (name, Unicode block).
