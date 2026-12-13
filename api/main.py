@@ -52,7 +52,7 @@ class TranscribeIn(BaseModel):
 @app.get("/api/health")
 def health():
     return {"ok": True, "engine": engines.engine_name(), "engines": engines.speech_engines(),
-            "understanding": "gemini" if engines.gemini_key() else "local", "whisper": engines.whisper_state}
+            "understanding": engines.understanding(), "whisper": engines.whisper_state}
 
 
 @app.post("/api/transcribe")
@@ -105,8 +105,8 @@ class AnalyzeIn(BaseModel):
 
 
 def call_gemini(name: str, fn, *args):
-    if not engines.gemini_key():
-        raise HTTPException(503, "Gemini key not set")
+    if engines.understanding() == "local":
+        raise HTTPException(503, "No Bedrock or Gemini key set")
     try:
         return fn(*args)
     except Exception as e:  # quota, auth, network, bad JSON: the app falls back to on-device rules

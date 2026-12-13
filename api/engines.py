@@ -11,6 +11,7 @@ import time
 import unicodedata
 import wave
 from functools import lru_cache
+from urllib.parse import quote
 
 import httpx
 import numpy as np
@@ -502,6 +503,15 @@ def gemini_key() -> str:
     return os.getenv("GEMINI_API_KEY", "").strip()
 
 
+def bedrock_key() -> str:
+    return os.getenv("BEDROCK_API_KEY", "").strip()
+
+
+def understanding() -> str:
+    """Who reads memories: Claude on Amazon Bedrock first, then Gemini, else the app's on-device rules."""
+    return "bedrock" if bedrock_key() else "gemini" if gemini_key() else "local"
+
+
 INDIC = re.compile("[\u0900-\u0DFF]")
 
 
@@ -710,16 +720,64 @@ gemini_rest_until = 0.0
 
 def gemini_json(*args, optional: bool = False, **kwargs) -> dict:
     """optional: a nice-to-have step (script fixes) with a tight budget: skipped while Gemini rests, but its own failure
-    never makes the steps that matter (analyze, answer) fall back."""
+    never makes the steps that matter (analyze, answer) fall back. With a Bedrock key, Claude answers first and Gemini
+    (if it has a key) is the backup."""
     global gemini_rest_until
     if time.monotonic() < gemini_rest_until:
         raise RuntimeError("Gemini resting after a failure")
     try:
-        return _gemini_json(*args, **kwargs)
+        if not bedrock_key():
+            return _gemini_json(*args, **kwargs)
+        started = time.monotonic()
+        try:
+            return _bedrock_json(*args, **kwargs)
+        except Exception as e:
+            if not gemini_key():
+                raise
+            log.warning("Bedrock failed, trying Gemini: %s", e if isinstance(e, RuntimeError) else type(e).__name__)
+            budget = (kwargs.pop("budget", None) or GEMINI_BUDGET_S) - (time.monotonic() - started)
+            if budget < 1:
+                raise
+            return _gemini_json(*args, budget=budget, **kwargs)
     except Exception:
         if not optional:
             gemini_rest_until = time.monotonic() + GEMINI_REST_S
         raise
+
+
+def json_schema(s):
+    """Gemini's schema dialect (OBJECT, nullable, propertyOrdering) as standard JSON Schema, for Bedrock's tool input."""
+    if isinstance(s, list):
+        return [json_schema(x) for x in s]
+    if not isinstance(s, dict):
+        return s
+    out = {k: json_schema(v) for k, v in s.items() if k not in ("nullable", "propertyOrdering")}
+    if isinstance(out.get("type"), str):
+        out["type"] = [out["type"].lower(), "null"] if s.get("nullable") else out["type"].lower()
+    return out
+
+
+def _bedrock_json(system: str, user: str, schema: dict, budget: float | None = None, max_tokens: int = 400,
+                  attempt_cap: float = GEMINI_ATTEMPT_S) -> dict:
+    """Claude on Amazon Bedrock (Converse API, API-key auth). Forcing one tool call makes the reply match the schema."""
+    region = os.getenv("BEDROCK_REGION", "").strip() or "ap-south-1"
+    model = os.getenv("BEDROCK_MODEL", "").strip() or "global.anthropic.claude-haiku-4-5-20251001-v1:0"
+    body = {"system": [{"text": system}], "messages": [{"role": "user", "content": [{"text": user}]}],
+            "inferenceConfig": {"maxTokens": max_tokens, "temperature": 0.2},
+            "toolConfig": {"tools": [{"toolSpec": {"name": "reply", "inputSchema": {"json": json_schema(schema)}}}],
+                           "toolChoice": {"tool": {"name": "reply"}}}}
+    try:
+        r = http.post(f"https://bedrock-runtime.{region}.amazonaws.com/model/{quote(model, safe='')}/converse",
+                      headers={"Authorization": f"Bearer {bedrock_key()}"}, json=body,
+                      timeout=min(budget or GEMINI_BUDGET_S, attempt_cap + 2))
+    except httpx.TransportError as e:
+        raise RuntimeError(f"bedrock: {type(e).__name__}") from None
+    if r.status_code != 200:
+        raise RuntimeError(f"bedrock {model}: HTTP {r.status_code}")
+    try:
+        return next(c["toolUse"]["input"] for c in r.json()["output"]["message"]["content"] if "toolUse" in c)
+    except (KeyError, StopIteration, ValueError):
+        raise RuntimeError("bedrock: no reply in the expected form") from None
 
 
 def _gemini_json(system: str, user: str, schema: dict, budget: float | None = None, max_tokens: int = 400,
@@ -813,7 +871,7 @@ def english_in_latin(result: dict) -> dict:
     """
     text = result.get("text", "")
     lang = SCRIPTS.get(result.get("detectedLanguage"))
-    if not lang or not gemini_key():
+    if not lang or understanding() == "local":
         return result
     name, block = lang
     native = re.compile(f"[{block}]")
@@ -866,7 +924,7 @@ def fuse_live(result: dict, live: str) -> dict | None:
     """Whisper's transcript combined with the browser's live text, word by word. None when it can't be trusted: every
     word must come from one of the two versions, and the length must stay between theirs, so nothing is invented."""
     text = result.get("text", "")
-    if not (text.strip() and live.strip() and gemini_key()):
+    if not (text.strip() and live.strip() and understanding() != "local"):
         return None
     if redact(text) != text or redact(live) != live:
         return None  # shortcut: a memory with numbers or secrets skips the fusion, since Gemini sees them redacted; restore placeholders if that turns out common

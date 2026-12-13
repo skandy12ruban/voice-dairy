@@ -34,6 +34,7 @@ def no_speech_keys(monkeypatch):
     monkeypatch.setattr(engines, "gemini_rest_until", 0.0)
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
     monkeypatch.delenv("SPEECH_ENGINE", raising=False)
 
 
@@ -173,12 +174,14 @@ def test_tanglish_detection():
 
 def test_analyze_without_key_is_key_not_set(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
     assert client.post("/api/analyze", json={"text": "hello"}).status_code == 503
     assert client.get("/api/health").json()["understanding"] == "local"
 
 
 def test_answer_without_key_is_key_not_set(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
     r = client.post("/api/answer", json={"question": "happy?", "memories": [], "today": "2026-11-30"})
     assert r.status_code == 503
 
@@ -249,6 +252,48 @@ def test_a_follow_up_question_gets_the_conversation_so_far(monkeypatch):
     assert seen["user"].index("earlier:") < seen["user"].index("question: Who was with me?")
 
 
+def test_bedrock_answers_first_with_a_standard_schema(monkeypatch):
+    monkeypatch.setenv("BEDROCK_API_KEY", "bk")
+    monkeypatch.setenv("GEMINI_API_KEY", "gk")
+    sent = []
+
+    class R:
+        status_code = 200
+        def json(self): return {"output": {"message": {"content": [{"text": "ok"}, {"toolUse": {"name": "reply", "input": {"text": "hi"}}}]}}}
+
+    def post(url, headers, json, timeout):
+        sent.append((url, headers, json))
+        return R()
+    monkeypatch.setattr(engines.http, "post", post)
+    schema = {"type": "OBJECT", "properties": {"place": {"type": "STRING", "nullable": True}}, "propertyOrdering": ["place"]}
+    assert engines.gemini_json("sys", "hi", schema) == {"text": "hi"}
+    url, headers, body = sent[0]
+    assert len(sent) == 1 and "bedrock-runtime.ap-south-1" in url and "%3A0/converse" in url
+    assert headers["Authorization"] == "Bearer bk" and body["inferenceConfig"]["maxTokens"] == 400
+    assert body["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"] == {
+        "type": "object", "properties": {"place": {"type": ["string", "null"]}}}
+    assert engines.understanding() == "bedrock"
+
+
+def test_gemini_takes_over_when_bedrock_fails(monkeypatch):
+    monkeypatch.setenv("BEDROCK_API_KEY", "bk")
+    monkeypatch.setenv("GEMINI_API_KEY", "gk")
+    hosts = []
+
+    class R:
+        def __init__(self, code): self.status_code = code
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]}
+
+    def post(url, **kw):
+        hosts.append("bedrock" if "bedrock" in url else "gemini")
+        return R(429 if "bedrock" in url else 200)
+    monkeypatch.setattr(engines.http, "post", post)
+    assert engines.gemini_json("sys", "hi", {}) == {"ok": 1} and hosts == ["bedrock", "gemini"]
+    monkeypatch.delenv("GEMINI_API_KEY")
+    with pytest.raises(RuntimeError, match="bedrock"):
+        engines.gemini_json("sys", "hi", {})
+
+
 def test_a_busy_first_model_gets_a_second_try(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "test")
     seen = []
@@ -294,6 +339,7 @@ def test_a_swap_must_sound_like_the_word_not_translate_it():
 def test_english_fix_skipped_without_key_or_for_english(monkeypatch):
     monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("called")))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
     r = {"text": "இன்னைக்கு மீட்டிங்", "detectedLanguage": "ta", "words": []}
     assert engines.english_in_latin(r) is r
     monkeypatch.setenv("GEMINI_API_KEY", "test")

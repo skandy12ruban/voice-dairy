@@ -78,7 +78,7 @@ export async function fixScript<T extends Pick<TranscribeResult, 'text' | 'words
 }
 
 /** `engines`: what Settings may offer (sarvam only when the server allows it and has its key). */
-export async function engineStatus(): Promise<{ engine: SpeechEngine | 'offline'; engines: ('sarvam' | 'whisper')[]; understanding: 'gemini' | 'local' }> {
+export async function engineStatus(): Promise<{ engine: SpeechEngine | 'offline'; engines: ('sarvam' | 'whisper')[]; understanding: 'bedrock' | 'gemini' | 'local' }> {
   try {
     const r = await fetch(apiUrl('/api/health'));
     if (!r.ok) throw new Error();
