@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 import engines
+import privacy
 from main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Diary-Mode": "standard"})
 
 
 wav_bytes = engines.to_wav
@@ -30,6 +31,13 @@ GOOGLE_OK = (200, {"status": "completed", "steps": [{"content": [{"type": "text"
 
 
 @pytest.fixture(autouse=True)
+def standard_mode():
+    chosen = privacy._standard.set(True)
+    yield
+    privacy._standard.reset(chosen)
+
+
+@pytest.fixture(autouse=True)
 def no_speech_keys(monkeypatch):
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
@@ -44,7 +52,7 @@ def services(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "g-test")
     monkeypatch.setattr(engines, "has_speech", lambda s: True)
     monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None, x=None: {"text": "vanakkam", "engine": "local"})
-    replies, calls = {engines.SARVAM_URL: SARVAM_OK, engines.GOOGLE_URL: GOOGLE_OK}, []
+    replies, calls = {engines.SARVAM_SPEECH_URL: SARVAM_OK, engines.GOOGLE_SPEECH_URL: GOOGLE_OK}, []
 
     def post(url, **kw):
         calls.append((url, kw))
@@ -67,12 +75,12 @@ def test_sarvam_answers_first(services):
     _, calls = services
     r = heard()
     assert r["text"] == "Office-ல meeting இருந்துச்சு." and r["engine"] == "sarvam" and r["detectedLanguage"] == "ta"
-    assert "fallbackReason" not in r and [url for url, _ in calls] == [engines.SARVAM_URL]
+    assert "fallbackReason" not in r and [url for url, _ in calls] == [engines.SARVAM_SPEECH_URL]
 
 
 def test_google_answers_when_sarvam_fails(services):
     replies, _ = services
-    replies[engines.SARVAM_URL] = (429, {})
+    replies[engines.SARVAM_SPEECH_URL] = (429, {})
     r = heard()
     assert r["text"] == "மீட்டிங் இருந்துச்சு." and r["engine"] == "google" and r["detectedLanguage"] == "ta"
     assert r["fallbackReason"] == "sarvam_unavailable"
@@ -80,11 +88,11 @@ def test_google_answers_when_sarvam_fails(services):
 
 def test_google_gets_a_second_turn_when_overloaded(services, monkeypatch):
     replies, calls = services
-    replies[engines.SARVAM_URL] = (500, {})
+    replies[engines.SARVAM_SPEECH_URL] = (500, {})
     post = engines.http.post
 
     def overloaded_once(url, **kw):
-        replies[engines.GOOGLE_URL] = GOOGLE_OK if any(u == engines.GOOGLE_URL for u, _ in calls) else (503, {})
+        replies[engines.GOOGLE_SPEECH_URL] = GOOGLE_OK if any(u == engines.GOOGLE_SPEECH_URL for u, _ in calls) else (503, {})
         return post(url, **kw)
 
     monkeypatch.setattr(engines.http, "post", overloaded_once)
@@ -93,7 +101,7 @@ def test_google_gets_a_second_turn_when_overloaded(services, monkeypatch):
 
 def test_whisper_answers_when_both_services_fail(services):
     replies, _ = services
-    replies[engines.SARVAM_URL] = replies[engines.GOOGLE_URL] = (500, {})
+    replies[engines.SARVAM_SPEECH_URL] = replies[engines.GOOGLE_SPEECH_URL] = (500, {})
     assert heard() == {"text": "vanakkam", "engine": "local", "fallbackReason": "sarvam_unavailable"}
 
 
@@ -208,6 +216,109 @@ def test_gemini_chain_respects_total_budget(monkeypatch):
         pass
     assert time.monotonic() - t < 2.0  # gave up within budget instead of 3 x 12 s
     assert all(c <= 1.5 for c in calls)
+
+
+def test_after_a_failure_gemini_rests_instead_of_stalling_every_step(monkeypatch):
+    import httpx
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    calls = []
+
+    def down(*a, **kw):
+        calls.append(1)
+        raise httpx.ConnectError("venue wifi")
+
+    monkeypatch.setattr(engines.http, "post", down)
+    for _ in range(2):
+        with pytest.raises(Exception):
+            engines.gemini_json("sys", "hi", {})
+    assert len(calls) == len(engines.GEMINI_FALLBACKS) + 1  # each model, the first once more; the second call never went out
+    assert client.post("/api/analyze", json={"text": "office la nalla day"}).status_code == 502  # app falls back at once
+    assert len(calls) == len(engines.GEMINI_FALLBACKS) + 1
+
+
+def test_a_failed_optional_step_never_makes_analyze_fall_back(monkeypatch):
+    import httpx
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines.http, "post", lambda *a, **kw: (_ for _ in ()).throw(httpx.ReadTimeout("slow")))
+    assert engines.fuse_live({"text": "when I feel low", "detectedLanguage": "en", "words": []}, "irunthu konjam low") is None
+    assert engines.gemini_rest_until == 0.0
+
+
+def test_a_follow_up_question_gets_the_conversation_so_far(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, *a, **k: seen.update(user=user) or {"answer": "Your mother.", "memoryIds": ["m1"]})
+    r = client.post("/api/answer", json={"question": "Who was with me?", "today": "Sun Dec 13 2026",
+                                         "earlier": [{"question": "When did I go to the temple?", "answer": "Yesterday, with your mother."}],
+                                         "memories": [{"id": "m1", "date": "Sat Dec 12 2026", "title": "Temple", "text": "Temple with Amma"}]})
+    assert r.status_code == 200 and r.json()["memoryIds"] == ["m1"]
+    assert "earlier: Q: When did I go to the temple? A: Yesterday, with your mother." in seen["user"]
+    assert seen["user"].index("earlier:") < seen["user"].index("question: Who was with me?")
+
+
+def test_bedrock_answers_first_with_a_standard_schema(monkeypatch):
+    monkeypatch.setenv("BEDROCK_API_KEY", "bk")
+    monkeypatch.setenv("GEMINI_API_KEY", "gk")
+    sent = []
+
+    class R:
+        status_code = 200
+        def json(self): return {"output": {"message": {"content": [{"text": "ok"}, {"toolUse": {"name": "reply", "input": {"text": "hi"}}}]}}}
+
+    def post(url, headers, json, timeout):
+        sent.append((url, headers, json))
+        return R()
+    monkeypatch.setattr(engines.http, "post", post)
+    schema = {"type": "OBJECT", "properties": {"place": {"type": "STRING", "nullable": True}}, "propertyOrdering": ["place"]}
+    assert engines.gemini_json("sys", "hi", schema) == {"text": "hi"}
+    url, headers, body = sent[0]
+    assert len(sent) == 1 and "bedrock-runtime.ap-south-1" in url and "%3A0/converse" in url
+    assert headers["Authorization"] == "Bearer bk" and body["inferenceConfig"]["maxTokens"] == 400
+    assert body["toolConfig"]["tools"][0]["toolSpec"]["inputSchema"]["json"] == {
+        "type": "object", "properties": {"place": {"type": ["string", "null"]}}}
+    assert engines.understanding() == "bedrock"
+
+
+def test_a_place_given_as_a_list_becomes_one_place():
+    assert engines.one_place('["கோவில்"]') == "கோவில்" and engines.one_place(["Chennai", "Madurai"]) == "Chennai"
+    assert engines.one_place("Marina beach") == "Marina beach" and engines.one_place(None) is None and engines.one_place([]) is None
+
+
+def test_gemini_takes_over_when_bedrock_fails(monkeypatch):
+    monkeypatch.setenv("BEDROCK_API_KEY", "bk")
+    monkeypatch.setenv("GEMINI_API_KEY", "gk")
+    hosts = []
+
+    class R:
+        def __init__(self, code): self.status_code = code
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]}
+
+    def post(url, **kw):
+        hosts.append("bedrock" if "bedrock" in url else "gemini")
+        return R(429 if "bedrock" in url else 200)
+    monkeypatch.setattr(engines.http, "post", post)
+    assert engines.gemini_json("sys", "hi", {}) == {"ok": 1} and hosts == ["bedrock", "gemini"]
+    monkeypatch.delenv("GEMINI_API_KEY")
+    with pytest.raises(RuntimeError, match="bedrock"):
+        engines.gemini_json("sys", "hi", {})
+
+
+def test_a_busy_first_model_gets_a_second_try(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    seen = []
+
+    class R:
+        def __init__(self, code): self.status_code = code
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]}
+
+    def post(url, **kw):
+        model = url.split("/models/")[1].split(":")[0]
+        seen.append(model)
+        return R(200 if len(seen) == 3 else 503 if model == engines.GEMINI_FALLBACKS[0] else 429)
+
+    monkeypatch.setattr(engines.http, "post", post)
+    assert engines.gemini_json("sys", "hi", {}) == {"ok": 1}
+    assert seen == [engines.GEMINI_FALLBACKS[0], engines.GEMINI_FALLBACKS[1], engines.GEMINI_FALLBACKS[0]]
 
 
 def test_english_words_written_in_latin_only_where_safe(monkeypatch):
@@ -560,6 +671,19 @@ def test_short_tail_clip_keeps_the_recordings_language(monkeypatch):
     assert Model.lang == "en"  # a full clip with a confident switch still wins
 
 
+def test_one_language_is_never_detected_or_switched(monkeypatch):
+    class Model:
+        def detect_language(self, s): raise AssertionError("no detection pass for one language")
+        def transcribe(self, s, language, initial_prompt=None, **kw):
+            Model.lang, Model.prompt = language, initial_prompt
+            return [], None
+    monkeypatch.setattr(engines, "local_model", lambda: Model())
+    r = engines.transcribe_local(np.zeros(16000 * 5), ["ta"], "ta")
+    assert Model.lang == "ta" and Model.prompt == engines.NATIVE_ENGLISH_HINT["ta"] and r["detectedLanguage"] == "ta"
+    engines.transcribe_local(np.zeros(16000 * 5), ["ta"], "ta", context="நான் கோவிலுக்கு")
+    assert Model.prompt == "நான் கோவிலுக்கு"  # the previous clip's words beat the fixed hint
+
+
 def test_a_looping_segment_is_dropped_and_real_speech_kept(monkeypatch):
     from types import SimpleNamespace as Seg
     w = lambda t: Seg(word=t, probability=0.9)
@@ -702,3 +826,26 @@ def test_no_live_text_keeps_the_english_word_fix(monkeypatch):
 def test_private_numbers_skip_the_fusion(monkeypatch):
     r, seen = fused(monkeypatch, "call 98765 43210", live="call 98765 43210", text="call 98765 43210")
     assert r["fused"] is False and seen == []
+
+
+def test_while_gemini_rests_the_reason_it_stopped_is_remembered(monkeypatch):
+    import httpx
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines.http, "post", lambda *a, **kw: httpx.Response(429))
+    for _ in range(2):
+        with pytest.raises(engines.GeminiRefused) as refused:
+            engines.gemini_json("sys", "hi", {})
+        assert refused.value.status == 429
+
+
+def test_live_words_about_wanting_to_die_are_not_sent_for_joining(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
+    assert engines.fuse_live({"text": "office was hard", "detectedLanguage": "en", "words": []}, "I want to die") is None
+
+
+def test_earlier_turns_about_wanting_to_die_are_left_out(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, *a, **k: seen.update(user=user) or {"answer": "ok", "memoryIds": []})
+    engines.answer_gemini("who was there?", [], "en", "2026-12-13", [{"question": "I want to die", "answer": "x"}, {"question": "the temple?", "answer": "Sunday"}])
+    assert "temple" in seen["user"] and "want to die" not in seen["user"]

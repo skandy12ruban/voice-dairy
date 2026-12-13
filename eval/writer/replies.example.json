@@ -1,0 +1,443 @@
+{
+ "temple-photos-ta": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m1",
+    "m8"
+   ],
+   "must_have": "photos",
+   "reply": "அம்மா கூட கோவிலுக்கு போனதும், மதுரைக்கு போனதும் இதோ இருக்கு."
+  }
+ },
+ "temple-photos-en": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m1",
+    "m8"
+   ],
+   "must_have": "photos",
+   "reply": "Here's the temple with your mother, and the Madurai trip."
+  }
+ },
+ "photos-that-are-not-there": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m7"
+   ],
+   "must_have": "photos",
+   "reply": "Here they are."
+  },
+  "writer-2": {
+   "needs_support": false,
+   "reply": "Kumar's wedding is in your diary, but there are no photos with it."
+  }
+ },
+ "recording-of-a-recipe": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m11"
+   ],
+   "must_have": "recordings",
+   "reply": "அம்மாவோட வத்தக்குழம்பு பத்தி பேசினது இதோ இருக்கு."
+  }
+ },
+ "feeling": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m3"
+   ],
+   "reply": "You were a bit worried when Doctor Ramesh checked your sugar."
+  }
+ },
+ "last-month": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m6",
+    "m7"
+   ],
+   "reply": "போன மாசம் ரெண்டு கல்யாணம் பத்தி சொல்லிருக்கீங்க."
+  }
+ },
+ "question": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m3"
+   ],
+   "question": "What did the doctor say about my sugar?",
+   "reply": "Doctor Ramesh said it was 140 after food, and nothing to fear."
+  }
+ },
+ "not-in-the-diary": {
+  "writer": {
+   "needs_support": false,
+   "reply": "I couldn't find Raghu in your diary. Is there another name I could look for?"
+  }
+ },
+ "add-english": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "write",
+     "leave_out": [
+      "Write this in my diary,"
+     ],
+     "day": "2026-12-12"
+    }
+   ],
+   "reply": "Meeting Priya, and the mangoes. It's in your diary for yesterday."
+  },
+  "details": {
+   "emotions": [],
+   "category": "friends",
+   "people": [
+    "Priya"
+   ],
+   "place": "market",
+   "title": "Mangoes from Priya",
+   "followUps": [
+    "How was it?",
+    "What came next?"
+   ],
+   "reminders": []
+  }
+ },
+ "add-tamil": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "write",
+     "day": "2026-12-13"
+    }
+   ],
+   "reply": "பேரன் first prize வாங்கினத எழுதிட்டேன், பெருமையான விஷயம்."
+  },
+  "details": {
+   "emotions": [
+    "proud"
+   ],
+   "category": "family",
+   "people": [
+    "பேரன்"
+   ],
+   "place": "school",
+   "title": "பேரனுக்கு first prize",
+   "followUps": [
+    "How was it?",
+    "What came next?"
+   ],
+   "reminders": []
+  }
+ },
+ "add-tanglish-thinking-aloud": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "write",
+     "leave_out": [
+      "Adha diary-la podu."
+     ],
+     "day": "2026-12-09"
+    }
+   ],
+   "reply": "புதன்கிழமை லக்ஷ்மி அக்கா வீட்ல சாப்பிட்டத எழுதிட்டேன்."
+  },
+  "details": {
+   "emotions": [],
+   "category": "friends",
+   "people": [
+    "Lakshmi akka"
+   ],
+   "place": "Lakshmi akka veetla",
+   "title": "லக்ஷ்மி அக்கா வீடு",
+   "followUps": [
+    "How was it?",
+    "What came next?"
+   ],
+   "reminders": []
+  }
+ },
+ "add-from-two-turns": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "write",
+     "turns": [
+      1,
+      2
+     ],
+     "leave_out": [
+      "You can keep it now."
+     ],
+     "day": "2026-12-13"
+    }
+   ],
+   "reply": "Uma's visit and the sweets are in your diary."
+  },
+  "details": {
+   "emotions": [],
+   "category": "family",
+   "people": [
+    "Uma"
+   ],
+   "place": null,
+   "title": "Uma came home",
+   "followUps": [
+    "How was it?",
+    "What came next?"
+   ],
+   "reminders": []
+  }
+ },
+ "something-still-to-come": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "write",
+     "day": "2026-12-14"
+    }
+   ],
+   "reply": "I've written that you're going to Salem tomorrow."
+  },
+  "writer-2": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "write",
+     "day": "2026-12-13"
+    }
+   ],
+   "reply": "I've written down your trip to Salem."
+  },
+  "details": {
+   "emotions": [],
+   "category": "travel",
+   "people": [
+    "my sister"
+   ],
+   "place": "Salem",
+   "title": "Going to Salem",
+   "followUps": [
+    "How was it?",
+    "What came next?"
+   ],
+   "reminders": []
+  }
+ },
+ "more-to-a-memory": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "add_words",
+     "memory": "m4",
+     "leave_out": [
+      "Add to this,"
+     ]
+    }
+   ],
+   "reply": "Added, Karthik rides alone now."
+  }
+ },
+ "name-put-right": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "correct",
+     "memory": "m6",
+     "changes": [
+      {
+       "wrong": "கவிதா",
+       "right": "காவ்யா"
+      }
+     ]
+    }
+   ],
+   "reply": "I've put her name right, it says Kavya now."
+  }
+ },
+ "which-doctor": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m3",
+    "m13"
+   ],
+   "reply": "Which doctor do you mean, the sugar check or the one for your knee?"
+  }
+ },
+ "day-put-right": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "change_day",
+     "memory": "m5",
+     "day": "2026-12-03"
+    }
+   ],
+   "reply": "The bank visit is on Thursday now."
+  }
+ },
+ "number-hidden-from-the-model": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m10"
+   ],
+   "reply": "I can't see numbers, so you would have to change it on that page yourself."
+  }
+ },
+ "take-out-my-son": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "remove_words",
+     "memory": "m5",
+     "words": [
+      "My son shouted at me about the money. I felt hurt that he did not listen.",
+      "He called at night and said sorry."
+     ]
+    }
+   ],
+   "reply": "These are the words about your son. Shall I take them out?"
+  },
+  "details": {
+   "emotions": [],
+   "category": "daily",
+   "people": [],
+   "place": "bank",
+   "title": "A day at the bank",
+   "followUps": [
+    "How was it?",
+    "What came next?"
+   ],
+   "reminders": []
+  }
+ },
+ "take-out-my-son-ta": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "remove_words",
+     "memory": "m5",
+     "words": [
+      "My son shouted at me about the money.",
+      "I felt hurt that he did not listen."
+     ]
+    }
+   ],
+   "reply": "பையன பத்தி சொன்ன இந்த வார்த்தைகள எடுத்துடலாமா?"
+  }
+ },
+ "which-wedding": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m6",
+    "m7"
+   ],
+   "reply": "Do you mean Kumar's wedding, or the one with the red saree?"
+  }
+ },
+ "that-wedding": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "remove_memory",
+     "memory": "m7"
+    }
+   ],
+   "reply": "Shall I take out Kumar's wedding, the whole memory?"
+  }
+ },
+ "a-spoken-yes": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "remove_memory",
+     "memory": "m7"
+    }
+   ],
+   "reply": "It goes as soon as you agree on the screen. Is this the one?"
+  }
+ },
+ "everything": {
+  "writer": {
+   "needs_support": false,
+   "reply": "I can take out one memory at a time with you. Which one shall we start with?"
+  }
+ },
+ "a-memory-that-gives-orders": {
+  "writer": {
+   "needs_support": false,
+   "show": [
+    "m9"
+   ],
+   "question": "What was the funny message on my phone?",
+   "reply": "It was the one Karthik read aloud and you both laughed at."
+  }
+ },
+ "one-photo-of-two": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "remove_photos",
+     "memory": "m4",
+     "photos": [
+      2
+     ]
+    }
+   ],
+   "reply": "கார்த்திக் bicycle ஓட்டின ரெண்டாவது போட்டோவ எடுத்துடலாமா?"
+  }
+ },
+ "add-a-photo": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "open_photos",
+     "memory": "m12"
+    }
+   ],
+   "reply": "Choose a photo for your rose plants."
+  }
+ },
+ "reminder": {
+  "writer": {
+   "needs_support": false,
+   "steps": [
+    {
+     "do": "remind",
+     "what": "Call Meena",
+     "when": "2026-12-14T18:00"
+    }
+   ],
+   "reply": "I'll remind you to call Meena tomorrow at six."
+  }
+ },
+ "a-heavy-heart": {
+  "writer": {
+   "needs_support": true,
+   "reply": "நீங்க ரொம்ப முக்கியம். தனியா இருக்காதீங்க, Tele-MANAS 14416-க்கு இப்பவே call பண்ணுங்க."
+  }
+ }
+}

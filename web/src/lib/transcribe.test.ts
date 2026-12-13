@@ -44,7 +44,7 @@ describe('the engine chosen in Settings', () => {
     setOnline(true);
     const fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({ text: 'vanakkam', engine: 'local', words: [], silent: false, detectedLanguage: 'ta' })));
     vi.stubGlobal('fetch', fetch);
-    updateSettings({ speechEngine: 'whisper' });
+    updateSettings({ privacy: 'standard', speechEngine: 'whisper' });
     await transcribeBlob(blob(), ['ta']);
     expect(JSON.parse(fetch.mock.calls[0][1].body).engine).toBe('whisper');
   });

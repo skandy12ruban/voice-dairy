@@ -1,12 +1,13 @@
 // Speech recognition running alongside a recording: rough live text, and the transcript used when the speech
 // server can't be reached. Browsers use the Web Speech API (Chrome sends this audio to Google); the Android app
-// uses the phone's recognizer through the OfflineSpeech plugin, on-device when the phone has it.
+// uses the phone's recognizer through the OfflineSpeech plugin, on-device when the phone has it. Private allows only that one.
 import { Capacitor, registerPlugin, type PluginListenerHandle } from '@capacitor/core';
 import { langInfo } from './languages';
+import { diaryMode } from './diaryApi';
 
 export type Live = { stop: () => Promise<string> };
 type OfflineSpeechPlugin = {
-  start(o: { lang: string }): Promise<void>;
+  start(o: { lang: string; onlyOnPhone: boolean }): Promise<void>;
   stop(): Promise<void>;
   addListener(e: 'result', f: (r: { text: string; final: boolean }) => void): Promise<PluginListenerHandle>;
   addListener(e: 'end', f: () => void): Promise<PluginListenerHandle>;
@@ -28,7 +29,7 @@ const Ctor = (): (new () => SR) | undefined =>
 export function startLiveSpeech(lang: string, onText: (finalText: string, interim: string) => void): Live {
   if (Capacitor.getPlatform() === 'android') return startAndroid(lang, onText);
   const C = Ctor();
-  if (!C) return { stop: async () => '' };
+  if (!C || diaryMode() === 'private') return { stop: async () => '' };
   const sr = new C();
   sr.lang = langInfo(lang).bcp47;
   sr.continuous = true;
@@ -63,7 +64,7 @@ function startAndroid(lang: string, onText: (finalText: string, interim: string)
     }),
     OfflineSpeech.addListener('end', () => ended()),
   ];
-  OfflineSpeech.start({ lang: langInfo(lang).bcp47 }).catch(() => { /* no recognizer: recording still works */ });
+  OfflineSpeech.start({ lang: langInfo(lang).bcp47, onlyOnPhone: diaryMode() === 'private' }).catch(() => { /* no recognizer: recording still works */ });
   return {
     stop: async () => {
       const done = new Promise<void>((r) => { ended = r; setTimeout(r, STOP_WAIT_MS); });

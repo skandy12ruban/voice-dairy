@@ -1,4 +1,5 @@
-"""Text-to-speech, streamed sentence by sentence: Sarvam when SARVAM_API_KEY is set, else DhVaani-0.5 (ARTPARK-IISc).
+"""Text-to-speech, streamed sentence by sentence: DhVaani-0.5 (ARTPARK-IISc) on this server; Sarvam only with TTS_ENGINE=sarvam
+(and SARVAM_API_KEY), or as the backup while DhVaani is loading or fails.
 
 DhVaani is downloaded on first start into a volume from an ungated CC-BY-NC-4.0 mirror of the official (gated)
 ARTPARK-IISc/DhVaani-0.5, so no token is needed. Set DHVAANI_REPO + HF_TOKEN to use the official repo.
@@ -10,10 +11,13 @@ import logging
 import os
 import queue
 import re
+import shutil
 import sys
+import tempfile
 import threading
 import time
 import urllib.request
+from collections import OrderedDict
 from pathlib import Path
 
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,23 +25,28 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+import privacy
+
 log = logging.getLogger("tts")
 REPO = os.getenv("DHVAANI_REPO") or "skandyruban/DhVaani-0.5"
 MODEL_DIR = Path("/models/dhvaani")
-CACHE = Path("/models/tts-cache")
+CACHE = Path("/models/app-phrases")
+OLD_CACHE = Path("/models/tts-cache")
 # Reference voice: the Tamil sample shipped in the official repo, transcript verified with Whisper.
 REF_WAV = MODEL_DIR / "samples" / "tamil.wav"
 REF_TEXT = "என் சித்தப்பா தஞ்சையில் இருக்கிறார்."
 STEPS = int(os.getenv("DHVAANI_STEPS") or 8)  # 8 ≈ real time on a laptop CPU; 16 = higher quality, ~2.5x slower
 
-SARVAM_URL = "https://api.sarvam.ai/text-to-speech"
-SARVAM_VOICE = {"model": "bulbul:v3", "speaker": "kavitha", "speech_sample_rate": 24000, "enable_preprocessing": True}
+SARVAM_VOICE_URL = (os.getenv("SARVAM_URL") or "https://api.sarvam.ai").rstrip("/") + "/text-to-speech"
+PACE = 1.2
+SARVAM_VOICE = {"model": "bulbul:v3", "speaker": "kavitha", "pace": PACE, "speech_sample_rate": 24000, "enable_preprocessing": True}
 SARVAM_TIMEOUT_S = 4
 SCRIPT_LANGS = [("\u0B80-\u0BFF", "ta"), ("\u0C00-\u0C7F", "te"), ("\u0C80-\u0CFF", "kn"), ("\u0D00-\u0D7F", "ml"), ("\u0980-\u09FF", "bn"), ("\u0900-\u097F", "hi")]
 
 app = FastAPI(title="Kural TTS")
 # The Android and iOS apps load the page from the device (these origins), not from this server, so calls need CORS.
-app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-Diary-Mode"])
+app.add_middleware(privacy.DiaryMode)
 state = {"status": "starting", "error": None}
 model = None
 lock = threading.Lock()  # one synthesis at a time on CPU
@@ -45,6 +54,10 @@ live_waiting = 0  # live /speak sentences queued or running; background prewarm 
 last_live = 0.0   # monotonic time of the last live request
 IDLE_S = 8.0      # prewarm only after this long without live speech
 MAX_CACHE = int(os.getenv("TTS_CACHE_MAX", "1500"))  # ~240 KB per sentence: caps the volume near 350 MB
+MAX_HEARD = 200
+HEARD_FOR_S = 3600
+heard: OrderedDict[tuple[str, str], tuple[float, bytes]] = OrderedDict()
+heard_lock = threading.Lock()
 count_lock = threading.Lock()  # live_waiting += 1 is not atomic across request threads
 prewarm_q: queue.Queue[str] = queue.Queue(maxsize=500)
 prewarm_pending: set[str] = set()
@@ -80,7 +93,9 @@ def load():
 
 @app.on_event("startup")
 def startup():
+    shutil.rmtree(OLD_CACHE, ignore_errors=True)
     threading.Thread(target=load, daemon=True).start()
+    threading.Thread(target=forget_old_speech, daemon=True).start()
     threading.Thread(target=prewarm_worker, daemon=True).start()
 
 
@@ -101,55 +116,104 @@ def split_sentences(text: str, max_len: int = 200) -> list[str]:
 
 
 def sarvam_key() -> str:
-    return os.getenv("SARVAM_API_KEY", "").strip()
+    return os.getenv("SARVAM_API_KEY", "").strip() if privacy.is_standard() else ""
 
 
-def cached(voice: str, sentence: str, render) -> bytes:
-    path = CACHE / f"{hashlib.sha1(f'{voice}|{sentence}'.encode()).hexdigest()}.wav"
-    if path.exists():
-        path.touch()  # least-recently-used eviction below goes by mtime
-        return path.read_bytes()
-    CACHE.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(f".{threading.get_ident()}.tmp.wav")
-    render(tmp)
-    tmp.replace(path)
-    audio = path.read_bytes()
-    for old in sorted(CACHE.glob("*.wav"), key=lambda f: f.stat().st_mtime)[:-MAX_CACHE]:
-        old.unlink(missing_ok=True)
+def voice_engine() -> str:
+    return "sarvam" if os.getenv("TTS_ENGINE", "dhvaani").strip().lower() == "sarvam" and sarvam_key() else "dhvaani"
+
+
+def phrase_path(sentence: str) -> Path:
+    return CACHE / f"{hashlib.sha1(f'{STEPS}|{PACE}|{REF_TEXT}|{sentence}'.encode()).hexdigest()}.wav"
+
+
+def recently_heard(voice: str, sentence: str, render) -> bytes:
+    if not privacy.is_standard():
+        return render()
+    key = (voice, sentence)
+    with heard_lock:
+        at, audio = heard.get(key, (0.0, b""))
+    if audio and time.monotonic() - at < HEARD_FOR_S:
+        return audio
+    audio = render()
+    with heard_lock:
+        heard[key] = (time.monotonic(), audio)
+        heard.move_to_end(key)
+        while len(heard) > MAX_HEARD:
+            heard.popitem(last=False)
     return audio
 
 
+def forget_old_speech():
+    while True:
+        time.sleep(60)
+        with heard_lock:
+            for key in [k for k, (at, _) in heard.items() if time.monotonic() - at > HEARD_FOR_S]:
+                del heard[key]
+
+
 def synth_sarvam(sentence: str) -> bytes:
-    def render(tmp: Path):
+    def render() -> bytes:
+        privacy.allow_outside_call()
         lang = next((lang for block, lang in SCRIPT_LANGS if re.search(f"[{block}]", sentence)), "en")
         body = json.dumps({**SARVAM_VOICE, "text": sentence, "language_code": f"{lang}-IN"}).encode()
-        req = urllib.request.Request(SARVAM_URL, body, {"Content-Type": "application/json", "api-subscription-key": sarvam_key()})
+        req = urllib.request.Request(SARVAM_VOICE_URL, body, {"Content-Type": "application/json", "api-subscription-key": sarvam_key()})
         with urllib.request.urlopen(req, timeout=SARVAM_TIMEOUT_S) as r:
-            tmp.write_bytes(base64.b64decode(json.load(r)["audios"][0]))
+            return base64.b64decode(json.load(r)["audios"][0])
 
-    return cached(json.dumps(SARVAM_VOICE), sentence, render)
+    return recently_heard("sarvam", sentence, render)
+
+
+def speak_local(sentence: str) -> bytes:
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "speech.wav"
+        with lock:
+            model.synthesize(sentence, REF_WAV, REF_TEXT, str(out), num_step=STEPS, speed=PACE)
+        return out.read_bytes()
 
 
 def synth_local(sentence: str) -> bytes:
-    def render(tmp: Path):
-        with lock:
-            model.synthesize(sentence, REF_WAV, REF_TEXT, str(tmp), num_step=STEPS)
+    path = phrase_path(sentence)
+    if path.exists():
+        path.touch()  # least-recently-used eviction in keep_phrase goes by mtime
+        return path.read_bytes()
+    return recently_heard("dhvaani", sentence, lambda: speak_local(sentence))
 
-    return cached(f"{STEPS}|{REF_TEXT}", sentence, render)
+
+def keep_phrase(sentence: str):
+    path = phrase_path(sentence)
+    if path.exists():
+        return
+    CACHE.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_bytes(speak_local(sentence))
+    tmp.replace(path)
+    for old in sorted(CACHE.glob("*.wav"), key=lambda f: f.stat().st_mtime)[:-MAX_CACHE]:
+        old.unlink(missing_ok=True)
 
 
 def synth(sentence: str) -> bytes:
-    if sarvam_key():
+    if voice_engine() == "sarvam":
         try:
             return synth_sarvam(sentence)
         except Exception as e:
-            log.warning("Sarvam voice failed, using DhVaani: %s", e)
-    return synth_local(sentence)
+            log.warning("Sarvam voice failed, using DhVaani: %s", type(e).__name__)
+        return synth_local(sentence)
+    if state["status"] == "ready":
+        try:
+            return synth_local(sentence)
+        except Exception as e:
+            if not sarvam_key():
+                raise
+            log.warning("DhVaani failed, using Sarvam: %s", type(e).__name__)
+    elif not sarvam_key():
+        raise RuntimeError(f"DhVaani {state['status']}")
+    return synth_sarvam(sentence)
 
 
 @app.get("/health")
 def health():
-    return {**state, "engine": "sarvam" if sarvam_key() else "dhvaani"}
+    return {**state, "engine": voice_engine()}
 
 
 class SpeakIn(BaseModel):
@@ -171,8 +235,8 @@ def speak(body: SpeakIn):
                 last_live = time.monotonic()
             try:
                 audio = synth(p)
-            except Exception:
-                log.exception("synthesis failed")
+            except Exception as e:
+                log.error("synthesis failed: %s", type(e).__name__)
                 continue
             finally:  # released before the yield: a client that disconnects while we're suspended there must not pin the counter
                 with count_lock:
@@ -222,8 +286,8 @@ def prewarm_worker():
         while live_waiting or time.monotonic() - last_live < IDLE_S:
             time.sleep(0.5)
         try:
-            synth_local(s)
-        except Exception:
-            log.exception("prewarm failed")
+            keep_phrase(s)
+        except Exception as e:
+            log.error("prewarm failed: %s", type(e).__name__)
         finally:
             prewarm_pending.discard(s)

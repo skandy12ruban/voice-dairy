@@ -4,12 +4,12 @@ import { type Key, useT } from '../i18n';
 import { AudioPlayer } from '../components/AudioPlayer';
 import { Button, Card, Chip, ConfirmSheet, EmotionChip, IconButton, Label, ProblemSheet, RecordButton, Sheet, VoiceBar, Waveform, fmtDuration, toast } from '../components/ui';
 import { understand } from '../lib/analyze';
-import { intentOf } from '../lib/intents';
+import { applyEdit, editOf, intentOf } from '../lib/intents';
 import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
-import { CANDIDATES } from '../lib/languages';
+import { commandsIn, spokenIn } from '../lib/languages';
 import { type Reminder, setReminder } from '../lib/reminders';
-import { type Live, startLiveSpeech } from '../lib/liveSpeech';
+import type { Live } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
 import { DiaryInk, DiaryPage } from '../components/DiaryPage';
@@ -20,7 +20,7 @@ import { navigate, useRoute } from '../lib/router';
 import { discardDraft, getState, newId, saveMemory, setDraft, useAppState } from '../lib/store';
 import { createStreamTranscriber } from '../lib/streamTranscribe';
 import { TranscribeError, fixScript, transcribeBlob } from '../lib/transcribe';
-import { stopSpeaking } from '../lib/tts';
+import { speak, stopSpeaking } from '../lib/tts';
 import type { AIResult, Engine, FollowUp, Memory } from '../lib/types';
 import { UNSURE_P, checkVoice } from '../lib/voiceChecks';
 
@@ -82,6 +82,10 @@ export function RecordFlow() {
   const [voiceMsg, setVoiceMsg] = useState<string | null>(null);
   const lastAnswered = useRef(false);
   const firstAi = useRef<AIResult | null>(null);
+  const turnId = useRef(0);
+  const misses = useRef(0);
+  const entered = useRef('');
+  const beforeEdit = useRef<string | null>(null);
   // Tasks with a time found in the memory; each is asked about before the follow-up questions.
   const [reminders, setReminders] = useState<Reminder[]>([]);
   const [remIdx, setRemIdx] = useState(0);
@@ -117,18 +121,16 @@ export function RecordFlow() {
 
   async function onStart() {
     setLive({ f: '', i: '' }); setPartial('');
-    const stream = createStreamTranscriber(CANDIDATES, setPartial, getState().settings.speechLang);
+    const stream = createStreamTranscriber(spokenIn(getState().settings.speechLang), setPartial, getState().settings.speechLang);
     tx.current = stream;
-    // Default: a pause to think must not end the memory, so only a full minute of silence stops it. Hands-free (opt-in)
-    // stops ~3 s after the person finishes. maxMs only guards a mic left on.
+    // Hands-free (the default) stops ~4 s after the person finishes; with it off, a pause to think never ends the memory,
+    // so only a full minute of silence stops it. maxMs only guards a mic left on.
     // Every ~5 s of speech is transcribed in the background, so only the last clip is left to wait for after "stop".
     // 5 s measured as accurate as 10 s (0.97 vs script); 4 s dropped to 0.87 and 3 s to 0.52, so don't go lower.
-    const quiet = getState().settings.handsFree ? { silenceMs: 3_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
+    // No browser live text: Chrome's recognizer streams the voice to Google, and the memory stays on our own server.
+    // The text shown while talking is Whisper's, clip by clip.
+    const quiet = getState().settings.handsFree ? { silenceMs: 4_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
     if (await rec.start({ ...quiet, maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
-      liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => {
-        f = f.trim(); i = i.trim();
-        setLive((l) => (l.f === f && l.i === i ? l : { f, i })); // same object: React skips the re-render
-      });
       // Asked only once the mic is granted: one prompt at a time, and on Android two overlapping prompts crash
       // Capacitor (its web view keeps a single pending permission callback). Fetched while the person talks;
       // denied or slow just means no pin.
@@ -160,7 +162,7 @@ export function RecordFlow() {
     try {
       // A fresh recording was transcribed clip by clip while talking; a resumed draft has no clips, so do it whole.
       const fresh = !!tx.current;
-      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, CANDIDATES, getState().settings.speechLang);
+      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, spokenIn(getState().settings.speechLang), getState().settings.speechLang);
       // One Gemini call for the whole memory: combined with what the browser's recognizer heard, or English words fixed.
       const r = await fixScript(raw, fresh ? await heardRef.current.catch(() => '') : '');
       setStage(2);
@@ -255,12 +257,41 @@ export function RecordFlow() {
   // ---------- hands-free conversation ----------
   async function askConfirm() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    const heard = await voice.listen(commandsIn(settings.speechLang), undefined, { silenceMs: 1800, noSpeechMs: 7000, maxMs: 20000 }).catch(() => null);
     if (heard === undefined) return; // cancelled
-    const intent = intentOf(heard?.text, ['yes', 'no', 'again', 'edit']);
+    const edit = editOf(heard?.text);
+    if (edit === 'undo' && beforeEdit.current !== null) {
+      setText(beforeEdit.current); setWords([]); beforeEdit.current = null;
+      return reply(t('voice.undone'), askConfirm);
+    }
+    if (edit && edit !== 'undo') {
+      const next = applyEdit(edit, text);
+      if (next === null) return reply(t('voice.notFound', { what: edit.find }), askConfirm);
+      beforeEdit.current = text; setText(next); setWords([]);
+      return reply(t('voice.edited'), askConfirm);
+    }
+    // "yes, but edit" means edit; "no" opens the text for changes and never throws the recording away.
+    const intent = intentOf(heard?.text, ['edit', 'again', 'no', 'yes']);
     if (intent === 'yes') toReflect();
-    else if (intent === 'no' || intent === 'again') recordAgain();
+    else if (intent === 'again') recordAgain();
+    else if (intent === 'no') reply(t('voice.whatToChange'), askConfirm);
     else if (intent === 'edit') setEditing(true);
+    else missed(askConfirm);
+  }
+
+  /** Hands-free: say the prompt, then listen. Any newer turn, or leaving the step, makes an older one stop before it listens. */
+  function voiceTurn(prompt: string, then: () => void) {
+    const id = ++turnId.current;
+    speak(prompt).then(() => { if (id === turnId.current && getState().settings.handsFree) then(); });
+  }
+
+  function reply(message: string, then: () => void) {
+    setVoiceMsg(message);
+    if (getState().settings.handsFree) voiceTurn(message, then);
+  }
+
+  function missed(again: () => void) {
+    if (getState().settings.handsFree && misses.current < 2) { misses.current++; reply(t('voice.again'), again); }
     else setVoiceMsg(t('voice.didntCatch'));
   }
 
@@ -269,7 +300,7 @@ export function RecordFlow() {
     setVoiceMsg(null);
     let heard;
     try {
-      heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
+      heard = await voice.listen(spokenIn(settings.speechLang), settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
     } catch (e) {
       setVoiceMsg(t(e instanceof TranscribeError ? 'type.voiceOffline' : 'type.voiceNoMic'));
       return;
@@ -283,12 +314,13 @@ export function RecordFlow() {
 
   async function askFollowUp() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
+    const heard = await voice.listen(spokenIn(settings.speechLang), settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
     if (heard === undefined) return;
     if (!heard || (heard.text.split(/\s+/).length <= 3 && intentOf(heard.text, ['skip', 'no']))) { nextQuestion(true); return; }
     const id = newId();
     await putAudio(id, heard.blob).catch(() => {});
-    nextQuestion(false, { text: heard.text, audioId: id });
+    const said = (await fixScript({ ...heard, words: [], detectedLanguage: settings.speechLang })).text; // English words in English letters
+    nextQuestion(false, { text: said, audioId: id });
   }
 
   async function answerReminder(yes: boolean) {
@@ -299,23 +331,43 @@ export function RecordFlow() {
 
   async function askReminder() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    const heard = await voice.listen(commandsIn(settings.speechLang), undefined).catch(() => null);
     if (heard === undefined) return;
-    const intent = intentOf(heard?.text, ['yes', 'no', 'skip']);
+    const intent = intentOf(heard?.text, ['no', 'skip', 'yes']);
     if (intent) answerReminder(intent === 'yes');
-    else setVoiceMsg(t('voice.didntCatch'));
+    else missed(askReminder);
   }
 
   async function askSave() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    const heard = await voice.listen(commandsIn(settings.speechLang), undefined).catch(() => null);
     if (heard === undefined) return;
-    const intent = intentOf(heard?.text, ['yes', 'no', 'edit']);
+    const intent = intentOf(heard?.text, ['edit', 'no', 'yes', 'dontSave']);
     if (intent === 'yes') save();
     else if (intent === 'edit') { setEditing(true); setStep('confirm'); }
-    else if (intent === 'no') setVoiceMsg(t('review.notSaved'));
-    else setVoiceMsg(t('voice.didntCatch'));
+    else if (intent === 'no' || intent === 'dontSave') setVoiceMsg(t('review.notSaved'));
+    else missed(askSave);
   }
+
+  // Hands-free: each step says its question and listens for the answer, so the whole memory can be made without touching
+  // the screen. Typing (editing) stays quiet.
+  useEffect(() => {
+    if (!settings.handsFree || editing) { entered.current = ''; return; }
+    const key = step === 'confirm' && text.trim() ? 'confirm'
+      : step === 'reflect' && ai && reminder ? `rem${remIdx}`
+      : step === 'reflect' && ai && fuIdx < questions.length ? `q${fuIdx}`
+      : step === 'reflect' && ai ? 'done'
+      : step === 'review' && ai ? 'review' : '';
+    if (!key || entered.current === key) return;
+    entered.current = key;
+    misses.current = 0;
+    const readBack = text.split(/\s+/).length <= 30 ? ` ${text}` : ''; // a short memory is read back; a long one is on screen
+    if (key === 'confirm') voiceTurn(`${t('confirm.title')}${readBack} ${t('voice.confirmAsk')}`, askConfirm);
+    else if (reminder && key.startsWith('rem')) voiceTurn(t('remind.ask', { what: reminder.what, when: remWhen(reminder) }), askReminder);
+    else if (key.startsWith('q')) voiceTurn(questions[fuIdx], askFollowUp);
+    else if (key === 'done') voiceTurn(t('reflect.done'), () => setStep('review'));
+    else voiceTurn(`${t('review.ready')} ${t('review.askSave')}`, askSave);
+  }, [step, editing, fuIdx, remIdx, reminders.length, questions.length, !!ai, !!text.trim(), settings.handsFree]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Step 3 is a chat: after each answer, bring the newest question up above the pinned answer box.
   useEffect(() => {
@@ -323,8 +375,8 @@ export function RecordFlow() {
     if (step === 'reflect' && el && (fuIdx > 0 || answers.length)) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [step, fuIdx, answers.length]);
 
-  // Nothing is read aloud on its own: the speaker icons read on tap. Leaving a step stops speech and the mic.
-  useEffect(() => () => { voice.cancel(); stopSpeaking(); }, [step, editing, fuIdx, remIdx, reminders.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Leaving a step stops speech, the mic, and any hands-free turn still waiting to listen.
+  useEffect(() => () => { turnId.current++; voice.cancel(); stopSpeaking(); }, [step, editing, fuIdx, remIdx, reminders.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function save() {
     if (!ai) return;

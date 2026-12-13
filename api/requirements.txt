@@ -3,5 +3,6 @@ uvicorn==0.32.1
 faster-whisper==1.1.0
 httpx==0.28.1
 numpy<2.3
+PyMySQL[rsa]==1.1.1
 pytest==8.3.4
 requests==2.32.3

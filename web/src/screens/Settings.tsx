@@ -15,8 +15,13 @@ import { type ModelState, OfflineWhisper, modelState } from '../lib/offlineAsr';
 import { type VoiceStatus, voiceStatus } from '../lib/tts';
 import { download } from './MemoryDetail';
 import { memoryToText } from '../lib/shareText';
+import { type Privacy, useSyncStatus } from '../lib/sync';
+import { PrivacyOptions, PrivacySwitch } from './PrivacyChoice';
 
-const PRIVACY = ['set.privacy1', 'set.privacy2', 'set.privacy3', 'set.privacy4', 'set.privacy5', 'set.privacy6'] as const;
+const ABOUT: Record<Privacy, Key[]> = {
+  standard: ['privacy.about.standard1', 'privacy.about.standard2', 'privacy.about.standard3', 'privacy.about.standard4', 'privacy.about.standard5', 'privacy.about.standard6'],
+  private: ['privacy.about.private1', 'privacy.about.private2', 'privacy.about.private3', 'privacy.about.private4', 'privacy.about.private5'],
+};
 
 function Seg<T extends string>({ value, options, onChange, label }: { value: T; options: { v: T; label: string; style?: string }[]; onChange: (v: T) => void; label: string }) {
   return (
@@ -44,6 +49,10 @@ export function Settings() {
   const [confirmStartOver, setConfirmStartOver] = useState(false);
   const [password, setPassword] = useState<'make' | { file: Parameters<typeof decrypt>[0] } | null>(null);
   const [privacyOpen, setPrivacyOpen] = useState(false);
+  const [switchTo, setSwitchTo] = useState<Privacy | null>(null);
+  const copy = useSyncStatus();
+  const mode: Privacy = settings.privacy === 'standard' ? 'standard' : 'private';
+  const about = [...ABOUT[mode], 'privacy.lostPhone' as const];
   const [pinStep, setPinStep] = useState<{ then: () => void } | 'change' | 'new' | null>(null);
   const unlocked = useUnlocked();
   // Exports hold the hidden memories, so they need the PIN first; otherwise anyone holding the phone could read them out.
@@ -53,6 +62,8 @@ export function Settings() {
   useEffect(() => {
     engineStatus().then(setStatus);
     voiceStatus().then(setVoice);
+  }, [mode]);
+  useEffect(() => {
     modelState().then(setModel);
     navigator.storage?.estimate?.().then((e) => e.usage != null && setStorage(`${(e.usage / 1024 / 1024).toFixed(1)} MB`)).catch(() => {});
   }, []);
@@ -128,13 +139,13 @@ export function Settings() {
           </label>
         )}
         <span className="text-base font-semibold">{status ? t(`set.engine.${status.engine === 'offline' && model === 'ready' && !navigator.onLine ? 'device' : chosenEngine === 'whisper' && status.engine !== 'offline' ? 'local' : status.engine}` as Key) : '…'}</span>
-        <span className="text-[0.9375rem] text-muted">{t('set.wisprNote')}</span>
+        <span className="text-[0.9375rem] text-muted">{t(mode === 'private' ? 'privacy.speech' : 'set.wisprNote')}</span>
         <span className="mt-2"><Label>{t('set.voice')}</Label></span>
         <span className="text-base font-semibold">{voice ? t(`set.voice.${voice}` as Key) : '…'}</span>
         <Seg label={t('set.readWith')} value={settings.voice ?? 'dhvani'} onChange={(v) => updateSettings({ voice: v })}
           options={[{ v: 'dhvani', label: t('set.readWith.dhvani') }, { v: 'device', label: t('set.readWith.device') }]} />
         <span className="mt-2"><Label>{t('set.understanding')}</Label></span>
-        <span className="text-base font-semibold">{status ? t(`set.understanding.${status.understanding}` as Key) : '…'}</span>
+        <span className="text-base font-semibold">{mode === 'private' ? t('privacy.understanding') : status ? t(`set.understanding.${status.understanding}` as Key) : '…'}</span>
       </Card>
 
       {model && (
@@ -148,10 +159,17 @@ export function Settings() {
         </Card>
       )}
 
+      <Card className="flex flex-col gap-3 p-4">
+        <Label>{t('privacy.title')}</Label>
+        <PrivacyOptions value={mode} onChange={(v) => v !== mode && setSwitchTo(v)} />
+        {copy !== 'phone' && <span className="text-[0.9375rem] text-muted" aria-live="polite">{t(`privacy.copy.${copy}`)}</span>}
+      </Card>
+      <PrivacySwitch to={switchTo} onClose={() => setSwitchTo(null)} />
+
       <section className="flex flex-col gap-2 rounded-[20px] bg-sage p-4 text-sage-ink">
         <span className="flex items-center gap-2 text-[1.0625rem] font-bold"><ShieldCheck size={20} aria-hidden />{t('set.privacyTitle')}</span>
         {/* The headline point; the rest on request, so the page isn't a wall of text. */}
-        {(privacyOpen ? PRIVACY : PRIVACY.slice(0, 1)).map((k) => <p key={k} className="m-0 text-[0.9375rem]">{t(k)}</p>)}
+        {(privacyOpen ? about : about.slice(0, 1)).map((k) => <p key={k} className="m-0 text-[0.9375rem]">{t(k)}</p>)}
         <button type="button" aria-expanded={privacyOpen} onClick={() => setPrivacyOpen(!privacyOpen)}
           className="flex min-h-11 cursor-pointer items-center gap-1 self-start bg-transparent text-[0.9375rem] font-semibold text-sage-ink underline">
           {t(privacyOpen ? 'c.showLess' : 'c.showMore')}<ChevronDown size={18} className={privacyOpen ? 'rotate-180' : ''} aria-hidden />
@@ -210,11 +228,11 @@ export function Settings() {
         onUnlock={() => { if (pinStep === 'change') setPinStep('new'); else { const s = pinStep; setPinStep(null); if (s && typeof s === 'object') s.then(); } }} />
       <PinSheet open={pinStep === 'new'} create onClose={() => setPinStep(null)} onUnlock={() => { setPinStep(null); toast(t('pin.changed')); }} />
 
-      <ConfirmSheet open={confirmStartOver} title={t('set.startOverTitle')} body={t('set.startOverBody')} confirmLabel={t('set.startOver')}
+      <ConfirmSheet open={confirmStartOver} title={t('set.startOverTitle')} body={t('privacy.startOverBody')} confirmLabel={t('set.startOver')}
         onCancel={() => setConfirmStartOver(false)} onConfirm={startOver} />
 
-      <ConfirmSheet open={confirmAll} title={t('set.deleteAllTitle')} body={t('set.deleteAllBody')} confirmLabel={t('c.delete')}
-        onCancel={() => setConfirmAll(false)} onConfirm={async () => { await deleteAll(); setConfirmAll(false); toast(t('c.done')); }} />
+      <ConfirmSheet open={confirmAll} title={t('set.deleteAllTitle')} body={t('privacy.deleteAllBody')} confirmLabel={t('c.delete')}
+        onCancel={() => setConfirmAll(false)} onConfirm={async () => { setConfirmAll(false); toast(t((await deleteAll()) ? 'c.done' : 'privacy.deleteLater')); }} />
     </div>
   );
 }

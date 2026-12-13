@@ -14,9 +14,9 @@ function mem(id: string, text: string, extra: Partial<Memory> = {}): Memory {
 let places: { lat: number; lon: number }[];
 let placeStatus: number;
 
-async function setup(memories: Memory[]) {
+async function setup(memories: Memory[], settings: object = { privacy: 'standard' }) {
   vi.resetModules();
-  const data = new Map<string, string>([['voice-diary:v1', JSON.stringify({ memories, settings: {}, draft: null })]]);
+  const data = new Map<string, string>([['voice-diary:v1', JSON.stringify({ memories, settings, draft: null })]]);
   vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v),
     removeItem: (k: string) => data.delete(k), clear: () => data.clear() });
   const store = await import('./store');
@@ -100,5 +100,33 @@ describe('searchIndex', () => {
     expect(understand).toHaveBeenCalledTimes(1);
     expect(s.get('m1').ai.tags).toBeUndefined();
   });
+
+  it('waits while a memory is being recorded, so recording keeps the Gemini quota', async () => {
+    vi.stubGlobal('location', { hash: '#/record?auto=1' });
+    const s = await setup([mem('m1', 'kovil ponen')]);
+    await s.enrichMemories();
+    expect(understand).not.toHaveBeenCalled();
+    (globalThis.location as { hash: string }).hash = '#/home';
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(s.get('m1').ai.tags).toEqual(['temple', 'கோவில்']);
+    vi.unstubAllGlobals();
+  });
 });
 
+
+describe('what background search may send', () => {
+  const pinned = { location: { lat: 13.03, lon: 80.26 } };
+
+  it.each([['before choosing', {}], ['in Private', { privacy: 'private' }]])('%s: nothing', async (_, settings) => {
+    const s = await setup([mem('m1', 'kovil ponen', pinned)], settings);
+    await s.enrichMemories();
+    expect(understand).not.toHaveBeenCalled();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('never where a hidden memory was recorded', async () => {
+    const s = await setup([mem('m1', 'kovil', { ...pinned, status: 'hidden' })]);
+    await s.enrichMemories();
+    expect(fetch).not.toHaveBeenCalled();
+  });
+});

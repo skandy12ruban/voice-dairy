@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, Languages, Loader2, Lock, MicOff, Square, Volume2, WifiOff } from 'lucide-react';
-import { useT } from '../i18n';
+import { Check, ChevronLeft, Languages, Loader2, Lock, MicOff, Square, Volume2, WifiOff } from 'lucide-react';
+import { type Key, translate, useT } from '../i18n';
 import { Button, Card, IconButton, ProblemSheet, RecordButton, Waveform } from '../components/ui';
 import { LockAndReminder } from '../components/LockAndReminder';
-import { LANGUAGES, UI_LANGS, langInfo } from '../lib/languages';
+import { intentOf } from '../lib/intents';
+import { LANGUAGES, UI_LANGS, langInfo, pickDetected } from '../lib/languages';
 import { useRecorder } from '../lib/recorder';
 import { navigate } from '../lib/router';
 import { updateSettings, useAppState } from '../lib/store';
@@ -15,7 +16,7 @@ type Phase = 'idle' | 'listening' | 'detecting' | 'detected' | 'failed' | 'picki
 /** First screen. The person just says hello: the app works out their language, switches to it, and asks them to
  *  confirm. They can try again as often as they like, or pick from the list instead. */
 export function Welcome() {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { settings } = useAppState();
   const rec = useRecorder();
   const [phase, setPhase] = useState<Phase>('idle');
@@ -23,6 +24,17 @@ export function Welcome() {
   const stopping = useRef(false);
   const finishRef = useRef<() => void>(() => {});
   finishRef.current = finishSample;
+  const replyRef = useRef<() => void>(() => {});
+  replyRef.current = onReply;
+  const [replying, setReplying] = useState(false);
+  const [asked, setAsked] = useState(0); // bumped to ask "is this your language?" again
+  const [relisten, setRelisten] = useState(0); // bumped to listen for hello again once the first screen is back
+  // Languages the person said were wrong: never detected again, so a Kannada speaker first heard as Telugu gets Kannada next.
+  const rejected = useRef<string[]>([]);
+  const startLang = useRef({ speechLang: settings.speechLang, appLang: settings.appLang });
+  const candidates = () => LANGUAGES.map((l) => l.code).filter((c) => !rejected.current.includes(c));
+  /** A label in the detected language, with English under it: if the guess was wrong, the screen is still readable. */
+  const both = (key: Key) => (lang === 'en' ? t(key) : <>{t(key)}<span className="block text-sm font-medium opacity-75">{translate('en', key)}</span></>);
 
   useEffect(() => () => stopSpeaking(), []);
 
@@ -37,10 +49,11 @@ export function Welcome() {
     const res = await rec.stop();
     stopping.current = false;
     if (!res) return;
+    if (!candidates().length) return setPhase('picking'); // every language turned down: let them pick
     setPhase('detecting');
     let r;
     try {
-      r = await transcribeBlob(res.blob, LANGUAGES.map((l) => l.code));
+      r = await transcribeBlob(res.blob, candidates());
     } catch {
       // Detection needs the speech server. Trying again can't help without it, so go straight to the list.
       setOffline(true);
@@ -48,13 +61,54 @@ export function Welcome() {
       return;
     }
     if (r.silent || !r.detectedLanguage) return setPhase('failed'); // heard nothing: worth another try
-    setLanguage(LANGUAGES.some((l) => l.code === r.detectedLanguage) ? r.detectedLanguage : 'en');
+    const code = pickDetected(r.detectedLanguage, rejected.current);
+    if (!code) return setPhase('picking');
+    setLanguage(code);
     setPhase('detected');
   }
 
-  // Ask out loud too, in the language just detected (t() has already switched to it).
+  // Ask out loud, in the language just detected (t() has already switched to it), then listen: "yes" carries on, "no" tries
+  // again, and hello said again in another language is detected afresh.
   useEffect(() => {
-  }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (phase !== 'detected') return;
+    let alive = true;
+    speak(`${t('welcome.isThisRight')} ${t('welcome.sayYesOrAgain')}`).then(async () => {
+      if (alive && await rec.start({ silenceMs: 1500, noSpeechMs: 6000, maxMs: 8000, onAuto: () => replyRef.current() })) setReplying(true);
+    });
+    return () => { alive = false; rec.cancel(); setReplying(false); };
+  }, [phase, asked]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!relisten || phase !== 'idle') return;
+    rec.start({ silenceMs: 1500, noSpeechMs: 7000, maxMs: 8000, onAuto: () => finishRef.current() }).then((ok) => ok && setPhase('listening'));
+  }, [relisten]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function onReply() {
+    const res = await rec.stop();
+    setReplying(false);
+    if (!res) return;
+    const r = await transcribeBlob(res.blob, LANGUAGES.map((l) => l.code)).catch(() => null);
+    if (!r || r.silent || !r.text.trim()) return; // quiet: the buttons and the mic are on screen
+    const said = intentOf(r.text, ['no', 'yes']);
+    if (said === 'yes') return done();
+    if (said === 'no') return tryAgain();
+    const next = r.detectedLanguage;
+    if (next && pickDetected(next, [...rejected.current, settings.speechLang]) === next) {
+      rejected.current.push(settings.speechLang);
+      setLanguage(next);
+      setAsked((n) => n + 1); // still 'detected': the question is asked again in the new language
+    }
+  }
+
+  /** Wrong language: back to the screen they started on, and listen for hello again. */
+  function tryAgain() {
+    stopSpeaking();
+    rec.cancel();
+    rejected.current.push(settings.speechLang);
+    setPhase('idle');
+    updateSettings(startLang.current);
+    setRelisten((n) => n + 1);
+  }
 
   async function onMic() {
     if (phase === 'listening') return finishSample();
@@ -66,6 +120,7 @@ export function Welcome() {
   /** Language chosen: one more step for the app lock and a daily reminder, both optional. */
   function done() {
     stopSpeaking();
+    rec.cancel();
     setPhase('setup');
   }
 
@@ -122,6 +177,9 @@ export function Welcome() {
             <span lang={heard.code} className="text-5xl font-bold text-primary">{heard.native}</span>
             <span className="pt-2 text-xl font-semibold">{t('welcome.isThisRight')}</span>
             {!UI_LANGS.includes(heard.code) && <p className="m-0 max-w-[340px] text-[0.9375rem] text-muted">{t('welcome.needsKey', { lang: heard.native })}</p>}
+            <div className="flex min-h-[72px] flex-col items-center justify-center gap-2 pt-4" aria-live="polite">
+              {replying && <><span className="text-base font-semibold text-muted">{both('welcome.sayYesOrAgain')}</span><Waveform meter={rec.meter} bars={20} height={32} /></>}
+            </div>
           </div>
         ) : (
           <>
@@ -141,8 +199,14 @@ export function Welcome() {
       <div className="flex w-full flex-col gap-3">
         {phase === 'detected' && (
           <>
-            <Button variant="primary" size="lg" onClick={done}>{t('c.yes')}</Button>
-            <Button onClick={() => { stopSpeaking(); setPhase('picking'); }}>{t('welcome.notRight')}</Button>
+            <Button variant="primary" size="lg" onClick={done}><Check aria-hidden />{both('c.yes')}</Button>
+            <div className="flex items-center gap-3">
+              <RecordButton size={72} onClick={tryAgain} label={translate('en', 'welcome.tryAgain')} />
+              <button onClick={tryAgain} className="flex flex-1 flex-col items-start text-left text-lg font-semibold text-ink cursor-pointer">{both('welcome.tryAgain')}</button>
+            </div>
+            <button onClick={() => { stopSpeaking(); rec.cancel(); setPhase('picking'); }} className="flex min-h-12 items-center justify-center gap-2 text-base font-semibold text-primary underline cursor-pointer">
+              <Languages size={20} aria-hidden /><span>{both('welcome.chooseLanguage')}</span>
+            </button>
           </>
         )}
         {(phase === 'idle' || phase === 'failed') && (
@@ -150,7 +214,7 @@ export function Welcome() {
             <Languages size={20} aria-hidden />{t('welcome.chooseLanguage')}
           </button>
         )}
-        <p className="m-0 text-center text-[0.9375rem] text-balance text-muted"><Lock size={15} className="mr-1.5 inline align-[-2px]" aria-hidden />{t('welcome.storageNote')}</p>
+        <p className="m-0 text-center text-[0.9375rem] text-balance text-muted"><Lock size={15} className="mr-1.5 inline align-[-2px]" aria-hidden />{t(settings.privacy === 'standard' ? 'privacy.note.standard' : 'privacy.note.private')}</p>
       </div>
 
       <ProblemSheet open={rec.error === 'denied' || rec.error === 'unsupported' || rec.error === 'failed'}

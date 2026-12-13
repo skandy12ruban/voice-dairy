@@ -1,4 +1,5 @@
 import { apiUrl } from './api';
+import { diaryMode, modeHeader } from './diaryApi';
 import { textOf } from './memoryAI';
 import type { Memory } from './types';
 
@@ -11,6 +12,7 @@ let tried = '';
 export async function loadIdeas(memories: Memory[], lang: string, now = new Date()): Promise<string[]> {
   const recent = memories.filter((m) => m.status !== 'hidden').slice(0, 12);
   if (!recent.length) { localStorage.removeItem(KEY); return []; }
+  if (diaryMode() === 'private') return []; // nothing leaves the phone, and a Standard day's questions aren't kept on show
   const key = [lang, ...recent.map((m) => m.id)].join('|');
   try {
     const cached = JSON.parse(localStorage.getItem(KEY) ?? 'null');
@@ -20,7 +22,7 @@ export async function loadIdeas(memories: Memory[], lang: string, now = new Date
   tried = key;
   try {
     const res = await fetch(apiUrl('/api/ideas'), {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...modeHeader() },
       body: JSON.stringify({
         replyLang: lang, today: now.toDateString(),
         memories: recent.map((m) => ({ id: m.id, date: new Date(m.memoryDate).toDateString(), title: m.ai.title, text: textOf(m).slice(0, 400) })),

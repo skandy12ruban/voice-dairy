@@ -4,6 +4,9 @@
 import sys
 sys.path.insert(0, "/app")
 import engines  # noqa: E402
+import privacy  # noqa: E402
+
+privacy._standard.set(True)
 
 CASES = [  # (language, Whisper's text, words that must stay, words that should become English)
     ("ta", "நேர்த்து பெரன் கார்த்திக் வீட்டுக்கு வந்தான் மிகவும் சந்தோஷமா இருந்துவிட்டு.", {"பெரன்", "நேர்த்து"}, set()),

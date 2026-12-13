@@ -1,4 +1,4 @@
-import { type ButtonHTMLAttributes, type ReactNode, useEffect, useState, useSyncExternalStore } from 'react';
+import { type ButtonHTMLAttributes, type ReactNode, type RefObject, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Loader2, Mic } from 'lucide-react';
 import { useT } from '../i18n';
 import type { Meter } from '../lib/recorder';
@@ -132,18 +132,33 @@ export function Toaster() {
 }
 
 // ---------- Sheet (bottom sheet on mobile, dialog on desktop) ----------
-export function Sheet({ open, onClose, children, label }: { open: boolean; onClose?: () => void; children: ReactNode; label: string }) {
+export function useEscape(dialog: RefObject<HTMLElement | null>, open: boolean, onClose?: () => void) {
   useEffect(() => {
     if (!open || !onClose) return;
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || [...document.querySelectorAll('[role=dialog]')].at(-1) !== dialog.current) return;
+      e.preventDefault();
+      onClose();
+    };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [dialog, open, onClose]);
+}
+
+export function Sheet({ open, onClose, children, label }: { open: boolean; onClose?: () => void; children: ReactNode; label: string }) {
+  const dialog = useRef<HTMLDivElement>(null);
+  useEscape(dialog, open, onClose);
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    if (!dialog.current?.contains(before)) dialog.current?.focus();
+    return () => before?.focus?.();
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fade-in fixed inset-0 z-40 flex items-end justify-center bg-black/40 sm:items-center sm:p-6" onClick={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}
-        className="sheet-up w-full max-w-md rounded-t-[28px] bg-surface p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:rounded-[28px] max-h-[90vh] overflow-y-auto">
+      <div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.stopPropagation()}
+        className="sheet-up w-full max-w-md outline-none! rounded-t-[28px] bg-surface p-6 pb-[max(2rem,env(safe-area-inset-bottom))] sm:rounded-[28px] max-h-[90vh] overflow-y-auto">
         {children}
       </div>
     </div>
@@ -184,8 +199,8 @@ export const fmtDuration = (s?: number) => {
 };
 
 /** Shows what the hands-free conversation is doing: listening (with level bars), understanding, or waiting for a tap. */
-export function VoiceBar({ phase, meter, hint, message, onMic, onDone, micLabel }: {
-  phase: 'idle' | 'listening' | 'thinking'; meter: Meter; hint: string; message: string | null; onMic: () => void; onDone: () => void; micLabel?: string;
+export function VoiceBar({ phase, meter, hint, message, onMic, onDone, micLabel, busyLabel }: {
+  phase: 'idle' | 'listening' | 'thinking'; meter: Meter; hint: string; message: string | null; onMic: () => void; onDone: () => void; micLabel?: string; busyLabel?: string;
 }) {
   const { t } = useT();
   return (
@@ -203,7 +218,7 @@ export function VoiceBar({ phase, meter, hint, message, onMic, onDone, micLabel 
           <button onClick={onDone} className="h-11 shrink-0 rounded-full bg-surface px-4 text-[0.9375rem] font-semibold text-ink cursor-pointer">{t('voice.done')}</button>
         </>
       ) : phase === 'thinking' ? (
-        <><Loader2 className="animate-spin text-primary" aria-hidden /><span className="font-semibold text-lav-ink">{t('voice.thinking')}</span></>
+        <><Loader2 className="animate-spin text-primary" aria-hidden /><span className="font-semibold text-lav-ink">{busyLabel ?? t('voice.thinking')}</span></>
       ) : (
         <>
           <button onClick={onMic} aria-label={micLabel ?? t('voice.speakNow')} title={micLabel ?? t('voice.speakNow')}

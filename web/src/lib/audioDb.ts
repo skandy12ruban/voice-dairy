@@ -24,5 +24,6 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
 
 export const putAudio = (id: string, blob: Blob) => run<void>('readwrite', (s) => s.put(blob, id));
 export const getAudio = (id: string) => run<Blob | undefined>('readonly', (s) => s.get(id));
+export const audioIds = () => run<string[]>('readonly', (s) => s.getAllKeys());
 export const deleteAudio = (id: string) => run<void>('readwrite', (s) => s.delete(id));
 export const clearAudio = () => run<void>('readwrite', (s) => s.clear());

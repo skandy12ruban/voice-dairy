@@ -4,10 +4,13 @@ import type { Memory } from './types';
 const mem = (id: string, status?: Memory['status']) =>
   ({ id, memoryDate: '2026-12-12T10:00:00Z', originalTranscript: `text ${id}`, followUps: [], status, ai: { title: `T-${id}` } }) as unknown as Memory;
 const now = new Date('2026-12-13T10:00:00Z');
+let mode = 'standard';
+vi.mock('./diaryApi', () => ({ diaryMode: () => mode, modeHeader: () => ({ 'X-Diary-Mode': mode }) }));
 let loadIdeas: typeof import('./ideas').loadIdeas;
 let fetchMock: ReturnType<typeof vi.fn>;
 
 beforeEach(async () => {
+  mode = 'standard';
   const data = new Map<string, string>();
   vi.stubGlobal('localStorage', { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v), removeItem: (k: string) => data.delete(k) });
   fetchMock = vi.fn(async () => new Response(JSON.stringify({ questions: ['How is Karthik?', 7, ' '] })));
@@ -36,6 +39,14 @@ describe('loadIdeas', () => {
     fetchMock.mockResolvedValue(new Response('', { status: 502 }));
     expect(await loadIdeas([mem('a')], 'en', now)).toEqual([]);
     expect(await loadIdeas([mem('a')], 'en', now)).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+  it('sends the diary mode, and in Private never calls the server or shows cached questions', async () => {
+    await loadIdeas([mem('a')], 'en', now);
+    expect(fetchMock.mock.calls[0][1].headers['X-Diary-Mode']).toBe('standard');
+    mode = 'private';
+    expect(await loadIdeas([mem('a')], 'en', now)).toEqual([]);
+    expect(await loadIdeas([mem('b')], 'en', now)).toEqual([]);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it('never calls the server without a memory', async () => {

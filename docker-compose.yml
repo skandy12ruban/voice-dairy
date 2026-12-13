@@ -16,9 +16,18 @@ services:
       args:
         WHISPER_MODEL: ${WHISPER_MODEL:-small}  # built into the image, so a restart never downloads it again
     restart: unless-stopped
+    depends_on:
+      - mysql
     env_file:
       - path: .env
         required: false
+    environment:
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-voice-diary}
+    volumes:
+      - diary-files:/files
+    networks:
+      - default
+      - storage
     healthcheck:
       # Healthy only once Whisper is loaded and has run once (an api that answers but cannot transcribe is not healthy).
       test: ["CMD", "python", "-c", "import json, urllib.request as u; assert json.load(u.urlopen('http://localhost:8000/api/health', timeout=3))['whisper'] == 'ready'"]
@@ -44,5 +53,31 @@ services:
       retries: 6
       start_period: 20s
 
+  mysql:
+    image: mysql:8.4
+    command: --disable-log-bin --performance-schema=OFF
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: diary
+      MYSQL_USER: diary
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:-voice-diary}
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+    volumes:
+      - diary-memories:/var/lib/mysql
+    networks:
+      - storage
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "--host=127.0.0.1", "--silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+networks:
+  storage:
+    internal: true
+
 volumes:
   tts-models:
+  diary-memories:
+  diary-files:

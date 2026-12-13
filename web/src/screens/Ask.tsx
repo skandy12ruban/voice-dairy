@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import { Loader2, Mic, Sparkles, Square, Volume2 } from 'lucide-react';
+import { Loader2, Sparkles, Volume2 } from 'lucide-react';
 import { type Key, useT } from '../i18n';
 import { Page, stickyHeader } from '../components/Layout';
 import { Card, Label, toast } from '../components/ui';
-import { CANDIDATES } from '../lib/languages';
+import { spokenIn } from '../lib/languages';
 import { answer, textOf } from '../lib/memoryAI';
 import { navigate, useRoute } from '../lib/router';
 import { getState, updateSettings, useAppState } from '../lib/store';
@@ -13,7 +13,10 @@ import { speak, stopSpeaking } from '../lib/tts';
 import type { Memory } from '../lib/types';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
+import { TalkPill } from '../components/TalkPill';
 import { apiUrl } from '../lib/api';
+import { diaryMode, modeHeader } from '../lib/diaryApi';
+import { WriterDoor } from './Writer';
 
 /** Where the memory was recorded, for Gemini: town and city in English. Not the other alternates: GeoNames lists
  *  misspellings among them ("bangalor", "cenaj"), and Gemini already knows Bengaluru is Bangalore. */
@@ -28,18 +31,29 @@ export function Ask() {
   const memories = all.filter((m) => m.status !== 'hidden'); // hidden memories never reach Ask or the AI
   const voice = useListen();
   const [turns, setTurns] = useState<Turn[]>([]);
+  const turnsRef = useRef(turns);
+  turnsRef.current = turns;
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
 
-  useEffect(() => () => stopSpeaking(), []);
+  const mounted = useRef(true);
+  useEffect(() => () => { mounted.current = false; stopSpeaking(); }, []);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }); }, [turns]);
   useEffect(() => { if (voice.error) toast(t('p.denied')); }, [voice.error, t]);
   // A question handed over from another screen (#/ask?q=...) is asked once, then cleared from the address.
   const handed = useRoute().query.get('q');
   useEffect(() => { if (handed) { navigate('/ask'); ask(handed); } }, [handed]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function ask(question: string) {
+  /** Hands-free: the answer is read aloud, and a question asked by voice is followed by listening for the next one, so it
+   *  goes on like a conversation until the person stops talking. */
+  async function reply(text: string, spoken: boolean) {
+    if (!getState().settings.handsFree) return;
+    await speak(text);
+    if (spoken && mounted.current && getState().settings.handsFree) onMic(true);
+  }
+
+  async function ask(question: string, spoken = false) {
     const q = question.trim();
     if (!q) return;
     setInput('');
@@ -48,18 +62,24 @@ export function Ask() {
     if (inCrisis(q)) { // stays on the phone: no Gemini, no memory search, just care and helplines
       setBusy(false);
       setTurns((ts) => [...ts, { id: Date.now(), question: q, text: t('safety.spoken'), matches: [], support: true }]);
+      reply(t('safety.spoken'), false);
       return;
     }
     const local = answer(q, memories);
+    const recent = turnsRef.current.filter((x) => !x.support).slice(-2);
     let text: string;
     let matches: Memory[];
     try {
+      if (diaryMode() === 'private') throw new Error('answered on the phone');
       // AI answer grounded only in saved memories: local matches first, then the most recent ones.
-      const pool = [...local.matches, ...memories.filter((m) => !local.matches.includes(m))].slice(0, 80);
+      // The memories just talked about come first too, so a follow-up ("who was with me?") can find them.
+      const first = [...new Set([...local.matches, ...recent.flatMap((x) => x.matches)])];
+      const pool = [...first, ...memories.filter((m) => !first.includes(m))].filter((m) => !inCrisis(`${m.ai.title} ${textOf(m)}`)).slice(0, 80);
       const res = await fetch(apiUrl('/api/answer'), {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...modeHeader() },
         body: JSON.stringify({
           question: q, replyLang: settings.speechLang, today: new Date().toDateString(),
+          earlier: recent.map((x) => ({ question: x.question.slice(0, 500), answer: x.text.slice(0, 800) })),
           memories: pool.map((m) => ({
             id: m.id, date: new Date(m.memoryDate).toDateString(), told: new Date(m.createdAt).toDateString(), title: m.ai.title,
             text: textOf(m).slice(0, 600), emotions: m.ai.emotions, place: m.ai.place, recordedAt: recordedAt(m), tags: m.ai.tags?.slice(0, 16),
@@ -81,15 +101,17 @@ export function Ask() {
     }
     setBusy(false);
     setTurns((ts) => [...ts, { id: Date.now(), question: q, text, matches: matches.slice(0, 6) }]);
+    reply(text, spoken);
   }
 
-  async function onMic() {
-    if (voice.phase === 'listening') return voice.finish();
-    if (voice.phase !== 'idle') return;
+  /** auto: listening for the next question after an answer was read; quiet means the conversation is over, not an error. */
+  async function onMic(auto = false) {
+    if (!auto && voice.phase === 'listening') return voice.finish();
+    if (!auto && voice.phase !== 'idle') return;
     try {
-      const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 1500, noSpeechMs: 7000, maxMs: 20000 });
-      if (heard) ask(heard.text);
-      else if (heard === null) toast(t('p.silence'));
+      const heard = await voice.listen(spokenIn(settings.speechLang), settings.speechLang, { silenceMs: 1500, noSpeechMs: auto ? 6000 : 7000, maxMs: 20000, talkMs: 5000 });
+      if (heard) ask(heard.text, true);
+      else if (heard === null && !auto) toast(t('p.silence'));
     } catch (e) {
       if (e instanceof TranscribeError) toast(t('p.network')); // mic problems are shown by the voice.error effect
     }
@@ -110,6 +132,8 @@ export function Ask() {
         <h1 className="m-0 text-[1.75rem] font-bold lg:text-[2.125rem]">{t('nav.askLong')}</h1>
         <p className="m-0 text-base text-muted lg:text-lg">{t('ask.subtitle')}</p>
       </header>
+
+      <WriterDoor onOpen={voice.cancel} />
 
       <div className="flex flex-col gap-4" aria-live="polite">
         {turns.map((turn) => (
@@ -161,17 +185,8 @@ export function Ask() {
       {/* One pill: typed question on the left, the mic inside it on the right (as in the design). */}
       <form onSubmit={(e) => { e.preventDefault(); ask(input); }}
         className="sticky bottom-[100px] mt-auto bg-ivory py-2 lg:bottom-4">
-        <div className="flex items-center gap-2 rounded-full border-[1.5px] border-line-strong bg-surface py-1.5 pr-1.5 pl-5 focus-within:border-primary">
-          <input value={input} onChange={(e) => setInput(e.target.value)} placeholder={recording ? t('ask.listening') : t('ask.placeholder')} aria-label={t('ask.placeholder')}
-            className="min-h-12 min-w-0 flex-1 border-0 bg-transparent text-[1.0625rem] text-ink outline-none" />
-          <span className="relative inline-flex">
-            {recording && <span className="pulse-ring absolute inset-0 rounded-full bg-primary/40" aria-hidden />}
-            <button type="button" onClick={onMic} aria-label={recording ? t('rec.stop') : t('ask.placeholder')} title={recording ? t('rec.stop') : t('ask.placeholder')}
-              className={`press relative flex size-12 items-center justify-center rounded-full text-on-primary cursor-pointer ${recording ? 'bg-ink' : 'bg-primary'}`}>
-              {thinking ? <Loader2 className="animate-spin" size={22} aria-hidden /> : recording ? <Square size={18} fill="currentColor" aria-hidden /> : <Mic size={22} aria-hidden />}
-            </button>
-          </span>
-        </div>
+        <TalkPill value={input} onChange={setInput} placeholder={recording ? t('ask.listening') : t('ask.placeholder')}
+          label={t('ask.placeholder')} stopLabel={t('rec.stop')} listening={recording} thinking={thinking} onMic={() => void onMic()} />
       </form>
     </Page>
   );
