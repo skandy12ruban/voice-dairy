@@ -537,10 +537,20 @@ WHEN = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$")
 TAG_RE = re.compile(rf"[a-z][a-z'-]*|{INDIC.pattern}+")  # one word: English letters, or one run of Indian-script letters
 
 
+def one_place(place):
+    """Claude on Bedrock often writes place as a list, sometimes as text holding one ('["கோவில்"]'): take its first item."""
+    if isinstance(place, str) and place.strip().startswith("["):
+        try:
+            place = json.loads(place)
+        except ValueError:
+            return place
+    return next((p for p in place if isinstance(p, str)), None) if isinstance(place, list) else place
+
+
 def analyze_gemini(text: str, ui_lang: str, now: str = "") -> dict:
     user = json.dumps({"reply_language": LANG_NAMES.get(ui_lang, "English"), "now": now, "memory": redact(text)}, ensure_ascii=False)
     data = gemini_in_script(ANALYZE_SYSTEM, user, ANALYZE_SCHEMA, ui_lang, lambda d: [d.get("title"), *(d.get("followUps") or [])])
-    place = data.get("place")
+    place = one_place(data.get("place"))
     return {
         "mode": "gemini",
         "title": str(data.get("title") or "").strip(" \"'“”‘’.।")[:80],

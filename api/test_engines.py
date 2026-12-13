@@ -34,7 +34,8 @@ def no_speech_keys(monkeypatch):
     monkeypatch.setattr(engines, "gemini_rest_until", 0.0)
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
+    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
+        monkeypatch.delenv(k, raising=False)
     monkeypatch.delenv("SPEECH_ENGINE", raising=False)
 
 
@@ -174,14 +175,16 @@ def test_tanglish_detection():
 
 def test_analyze_without_key_is_key_not_set(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
+    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
+        monkeypatch.delenv(k, raising=False)
     assert client.post("/api/analyze", json={"text": "hello"}).status_code == 503
     assert client.get("/api/health").json()["understanding"] == "local"
 
 
 def test_answer_without_key_is_key_not_set(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
+    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
+        monkeypatch.delenv(k, raising=False)
     r = client.post("/api/answer", json={"question": "happy?", "memories": [], "today": "2026-11-30"})
     assert r.status_code == 503
 
@@ -275,6 +278,11 @@ def test_bedrock_answers_first_with_a_standard_schema(monkeypatch):
     assert engines.understanding() == "bedrock"
 
 
+def test_a_place_given_as_a_list_becomes_one_place():
+    assert engines.one_place('["கோவில்"]') == "கோவில்" and engines.one_place(["Chennai", "Madurai"]) == "Chennai"
+    assert engines.one_place("Marina beach") == "Marina beach" and engines.one_place(None) is None and engines.one_place([]) is None
+
+
 def test_gemini_takes_over_when_bedrock_fails(monkeypatch):
     monkeypatch.setenv("BEDROCK_API_KEY", "bk")
     monkeypatch.setenv("GEMINI_API_KEY", "gk")
@@ -339,7 +347,8 @@ def test_a_swap_must_sound_like_the_word_not_translate_it():
 def test_english_fix_skipped_without_key_or_for_english(monkeypatch):
     monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("called")))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    monkeypatch.delenv("BEDROCK_API_KEY", raising=False)
+    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
+        monkeypatch.delenv(k, raising=False)
     r = {"text": "இன்னைக்கு மீட்டிங்", "detectedLanguage": "ta", "words": []}
     assert engines.english_in_latin(r) is r
     monkeypatch.setenv("GEMINI_API_KEY", "test")
