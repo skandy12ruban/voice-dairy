@@ -243,6 +243,16 @@ def test_a_name_is_put_right_everywhere_shown_and_the_original_stays(ask, store)
     assert m["ai"]["title"] == "Kavya's wedding, upset with Arun" and m["ai"]["people"] == ["Kavya", "Arun"]
 
 
+def test_new_words_get_a_title_written_from_them(ask, store, gemini):
+    keep(store, memory("t", "2026-12-01", "நேத்து கோவிலுக்கு போனேன்.", "கோவிலுக்கு போனேன்"))
+    gemini.details = {"emotions": [], "category": None, "people": [], "place": "சினிமா", "title": "சினிமாவுக்கு போனேன்", "followUps": [], "reminders": []}
+    r = ask("கோவில் இல்ல, சினிமா", step("correct", memory="m1", changes=[{"wrong": "கோவிலுக்கு", "right": "சினிமாவுக்கு"}]), focusMemoryId="t", lang="ta")
+    assert r["changed"][0]["memory"]["ai"]["title"] == "சினிமாவுக்கு போனேன்"
+    gemini.details = {"emotions": [], "category": None, "people": ["அம்மா"], "place": None, "title": "அம்மாவோட சினிமா", "followUps": [], "reminders": []}
+    r = ask("அம்மாவும் வந்தாங்க", step("add_words", memory="m1"), focusMemoryId="t", lang="ta")
+    assert r["changed"][0]["memory"]["ai"]["title"] == "அம்மாவோட சினிமா"
+
+
 def test_a_tamil_name_keeps_its_endings_and_a_name_said_in_english_letters_is_known(ask, store):
     keep(store, memory("k", "2026-12-01", "கவிதாவோட வீட்டுக்கு போனேன். கவிதா சமைச்சா.", "கவிதா வீடு", ai={"people": ["கவிதா"]}))
     r = ask("her name is Kavya, not Kavitha", step("correct", memory="m1", changes=[{"wrong": "கவிதா", "right": "காவ்யா"}]), focusMemoryId="k")
