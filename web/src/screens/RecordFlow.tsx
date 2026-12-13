@@ -9,7 +9,7 @@ import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
 import { CANDIDATES } from '../lib/languages';
 import { type Reminder, setReminder } from '../lib/reminders';
-import { type Live, startLiveSpeech } from '../lib/liveSpeech';
+import type { Live } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
 import { SupportCard } from '../components/SupportCard';
 import { DiaryInk, DiaryPage } from '../components/DiaryPage';
@@ -124,12 +124,10 @@ export function RecordFlow() {
     // so only a full minute of silence stops it. maxMs only guards a mic left on.
     // Every ~5 s of speech is transcribed in the background, so only the last clip is left to wait for after "stop".
     // 5 s measured as accurate as 10 s (0.97 vs script); 4 s dropped to 0.87 and 3 s to 0.52, so don't go lower.
+    // No browser live text: Chrome's recognizer streams the voice to Google, and the memory stays on our own server.
+    // The text shown while talking is Whisper's, clip by clip.
     const quiet = getState().settings.handsFree ? { silenceMs: 4_000, noSpeechMs: 12_000 } : { silenceMs: 60_000, noSpeechMs: 60_000 };
     if (await rec.start({ ...quiet, maxMs: 600_000, onAuto: () => onStopRef.current() }, { ms: 5_000, onSegment: stream.add })) {
-      liveRef.current = startLiveSpeech(getState().settings.speechLang, (f, i) => {
-        f = f.trim(); i = i.trim();
-        setLive((l) => (l.f === f && l.i === i ? l : { f, i })); // same object: React skips the re-render
-      });
       // Asked only once the mic is granted: one prompt at a time, and on Android two overlapping prompts crash
       // Capacitor (its web view keeps a single pending permission callback). Fetched while the person talks;
       // denied or slow just means no pin.
