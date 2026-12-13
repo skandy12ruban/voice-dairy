@@ -7,7 +7,7 @@ import { understand } from '../lib/analyze';
 import { applyEdit, editOf, intentOf } from '../lib/intents';
 import { useListen } from '../lib/useListen';
 import { deleteAudio, getAudio, putAudio } from '../lib/audioDb';
-import { CANDIDATES } from '../lib/languages';
+import { commandsIn, spokenIn } from '../lib/languages';
 import { type Reminder, setReminder } from '../lib/reminders';
 import type { Live } from '../lib/liveSpeech';
 import { inCrisis } from '../lib/safety';
@@ -118,7 +118,7 @@ export function RecordFlow() {
 
   async function onStart() {
     setLive({ f: '', i: '' }); setPartial('');
-    const stream = createStreamTranscriber(CANDIDATES, setPartial, getState().settings.speechLang);
+    const stream = createStreamTranscriber(spokenIn(getState().settings.speechLang), setPartial, getState().settings.speechLang);
     tx.current = stream;
     // Hands-free (the default) stops ~4 s after the person finishes; with it off, a pause to think never ends the memory,
     // so only a full minute of silence stops it. maxMs only guards a mic left on.
@@ -159,7 +159,7 @@ export function RecordFlow() {
     try {
       // A fresh recording was transcribed clip by clip while talking; a resumed draft has no clips, so do it whole.
       const fresh = !!tx.current;
-      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, CANDIDATES, getState().settings.speechLang);
+      const raw = tx.current ? await tx.current.finish() : await transcribeBlob(blob, spokenIn(getState().settings.speechLang), getState().settings.speechLang);
       // One Gemini call for the whole memory: combined with what the browser's recognizer heard, or English words fixed.
       const r = await fixScript(raw, fresh ? await heardRef.current.catch(() => '') : '');
       setStage(2);
@@ -254,7 +254,7 @@ export function RecordFlow() {
   // ---------- hands-free conversation ----------
   async function askConfirm() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 1800, noSpeechMs: 7000, maxMs: 20000 }).catch(() => null);
+    const heard = await voice.listen(commandsIn(settings.speechLang), undefined, { silenceMs: 1800, noSpeechMs: 7000, maxMs: 20000 }).catch(() => null);
     if (heard === undefined) return; // cancelled
     const edit = editOf(heard?.text);
     if (edit === 'undo' && beforeEdit.current !== null) {
@@ -297,7 +297,7 @@ export function RecordFlow() {
     setVoiceMsg(null);
     let heard;
     try {
-      heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
+      heard = await voice.listen(spokenIn(settings.speechLang), settings.speechLang, { silenceMs: 2500, noSpeechMs: 8000, maxMs: 120000 });
     } catch (e) {
       setVoiceMsg(t(e instanceof TranscribeError ? 'type.voiceOffline' : 'type.voiceNoMic'));
       return;
@@ -311,12 +311,13 @@ export function RecordFlow() {
 
   async function askFollowUp() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
+    const heard = await voice.listen(spokenIn(settings.speechLang), settings.speechLang, { silenceMs: 2200, noSpeechMs: 8000, maxMs: 60000 }).catch(() => null);
     if (heard === undefined) return;
     if (!heard || (heard.text.split(/\s+/).length <= 3 && intentOf(heard.text, ['skip', 'no']))) { nextQuestion(true); return; }
     const id = newId();
     await putAudio(id, heard.blob).catch(() => {});
-    nextQuestion(false, { text: heard.text, audioId: id });
+    const said = (await fixScript({ ...heard, words: [], detectedLanguage: settings.speechLang })).text; // English words in English letters
+    nextQuestion(false, { text: said, audioId: id });
   }
 
   async function answerReminder(yes: boolean) {
@@ -327,7 +328,7 @@ export function RecordFlow() {
 
   async function askReminder() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    const heard = await voice.listen(commandsIn(settings.speechLang), undefined).catch(() => null);
     if (heard === undefined) return;
     const intent = intentOf(heard?.text, ['no', 'skip', 'yes']);
     if (intent) answerReminder(intent === 'yes');
@@ -336,7 +337,7 @@ export function RecordFlow() {
 
   async function askSave() {
     setVoiceMsg(null);
-    const heard = await voice.listen(CANDIDATES, settings.speechLang).catch(() => null);
+    const heard = await voice.listen(commandsIn(settings.speechLang), undefined).catch(() => null);
     if (heard === undefined) return;
     const intent = intentOf(heard?.text, ['edit', 'no', 'yes']);
     if (intent === 'yes') save();

@@ -16,6 +16,9 @@ describe('intentOf', () => {
   });
 });
 
+it.each([['எஸ்', 'yes'], ['ओके', 'yes'], ['ఓకే', 'yes'], ['நோ', 'no'], ['नो', 'no']])('English %s in an Indian script -> %s', (said, want) =>
+  expect(intentOf(said, ['yes', 'no'])).toBe(want));
+
 describe('spoken edits', () => {
   const said = 'I don\'t know why, afternoon when I feel low power. Maybe weather change-ah irukkum.';
   it.each([

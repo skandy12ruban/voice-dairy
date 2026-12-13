@@ -131,7 +131,7 @@ def main():
         # text as context, then one /api/fix-script for the whole memory. Fixed 5 s cuts (the app cuts at a pause) are harsher.
         parts, s, err, ctx = [], 0.0, None, None
         for chunk in wav_chunks(wav.read_bytes(), 5):
-            body = {"audio": base64.b64encode(chunk).decode(), "prefer": c["lang"], "context": ctx, "engine": a.engine}
+            body = {"audio": base64.b64encode(chunk).decode(), "languages": [c["lang"]], "prefer": c["lang"], "context": ctx, "engine": a.engine}  # as the app: the onboarding language only
             r, t, e = post(a.base, "/api/transcribe", body)
             s += t; err = err or e
             if r and not r.get("silent"):

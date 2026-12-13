@@ -586,6 +586,19 @@ def test_short_tail_clip_keeps_the_recordings_language(monkeypatch):
     assert Model.lang == "en"  # a full clip with a confident switch still wins
 
 
+def test_one_language_is_never_detected_or_switched(monkeypatch):
+    class Model:
+        def detect_language(self, s): raise AssertionError("no detection pass for one language")
+        def transcribe(self, s, language, initial_prompt=None, **kw):
+            Model.lang, Model.prompt = language, initial_prompt
+            return [], None
+    monkeypatch.setattr(engines, "local_model", lambda: Model())
+    r = engines.transcribe_local(np.zeros(16000 * 5), ["ta"], "ta")
+    assert Model.lang == "ta" and Model.prompt == engines.NATIVE_ENGLISH_HINT["ta"] and r["detectedLanguage"] == "ta"
+    engines.transcribe_local(np.zeros(16000 * 5), ["ta"], "ta", context="நான் கோவிலுக்கு")
+    assert Model.prompt == "நான் கோவிலுக்கு"  # the previous clip's words beat the fixed hint
+
+
 def test_a_looping_segment_is_dropped_and_real_speech_kept(monkeypatch):
     from types import SimpleNamespace as Seg
     w = lambda t: Seg(word=t, probability=0.9)

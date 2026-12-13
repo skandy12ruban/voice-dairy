@@ -21,6 +21,12 @@ export const UI_LANGS = ['en', 'ta', 'hi', 'kn', 'te'];
  *  `prefer` hint, which wins whenever detection is unsure (see pick_language in api/engines.py). */
 export const CANDIDATES: string[] = LANGUAGES.map((l) => l.code);
 
+/** What a memory is transcribed in: the speaker's own language from onboarding, never guessed per clip. English words in it
+ *  come out in that script, then /api/fix-script writes them in English letters: native + English, as people speak. */
+export const spokenIn = (lang: string) => [lang];
+/** Short voice commands ("yes", "remove …") may be English for anyone, so these choose between the two. */
+export const commandsIn = (lang: string) => (lang === 'en' ? ['en'] : [lang, 'en']);
+
 /** The language to switch to after detection: never one the person already said was wrong. null: show the list instead. */
 export function pickDetected(detected: string | null | undefined, rejected: string[]): string | null {
   const code = LANGUAGES.some((l) => l.code === detected) ? detected! : 'en';

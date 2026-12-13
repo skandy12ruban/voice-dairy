@@ -255,6 +255,17 @@ def warm_up():
 # eval/prompt_ab.py (6 Tanglish clips x 6 cuts): sentence 54 prompt words never said, 33 extra words; this list 10 and 6,
 # whole-clip error 8.7% vs 10.4%. The list sometimes comes back comma-separated ("nalla, ponen, romba"): punctuation only.
 # shortcut: some copies remain ("naal aachu" -> "nalla"); word confidence can't catch them (said words score as low: 0.03).
+# Native + English, as people speak: a hint written that way makes Whisper keep English words in English letters instead of
+# translating them (office -> அலுவலகத்தில்) or spelling them in the script (मीटिंग). Hindi + English on generated speech:
+# "आज अफिस में मीटिंग" -> "आज office में meeting"; Hindi alone got better too (मनदिर -> मंदिर); noise clips stayed empty.
+NATIVE_ENGLISH_HINT = {
+    "ta": "இன்னைக்கு office-ல meeting, phone பண்ணேன்.",
+    "hi": "आज office में meeting थी, phone किया.",
+    "te": "ఈరోజు office లో meeting ఉంది, phone చేశాను.",
+    "kn": "ಇವತ್ತು office ನಲ್ಲಿ meeting ಇತ್ತು, phone ಮಾಡಿದೆ.",
+    "bn": "আজ office এ meeting ছিল, phone করলাম।",
+    "mr": "आज office मध्ये meeting होती, phone केला.",
+}
 TANGLISH_PROMPT = "Tanglish, Tamil words in English letters: romba, nalla, inniki, nethu, saapten, ponen, irundhuchu, kooda, veetla, aachu."
 TANGLISH_WORDS = {
     "la", "romba", "nalla", "enna", "inniki", "innaiku", "nethu", "naan", "nee", "avan", "aval", "amma", "appa", "veetla", "veetu",
@@ -340,7 +351,9 @@ def drop_stock_ending(text: str, words: list) -> tuple[str, list]:
 
 def transcribe_local(samples: np.ndarray, candidates: list[str], prefer: str | None = None, context: str | None = None) -> dict:
     model = local_model()
-    if prefer in candidates and samples.size < SHORT_CLIP_S * 16000:
+    if len(candidates) == 1:
+        lang, prob = candidates[0], None  # the speaker's own language, from onboarding: no detection pass, no wrong guess
+    elif prefer in candidates and samples.size < SHORT_CLIP_S * 16000:
         lang, prob = prefer, None  # too short to trust a guess: skip the detection pass (a full encoder run) entirely
     else:
         _, _, all_probs = model.detect_language(samples)
@@ -350,7 +363,8 @@ def transcribe_local(samples: np.ndarray, candidates: list[str], prefer: str | N
     # is gone: on 5 s clips Whisper copied it into short or quiet audio and looped on its words (a 21 s Tamil memory: 92-98%
     # character error with it, 27% without; eval clips 35% either way). English words in Tamil script are now fixed once
     # per memory by /api/fix-script.
-    prompt = context[-120:] if context else (TANGLISH_PROMPT if lang == "en" and "ta" in candidates else None)
+    hint = NATIVE_ENGLISH_HINT.get(lang) if len(candidates) == 1 else (TANGLISH_PROMPT if lang == "en" and "ta" in candidates else None)
+    prompt = context[-120:] if context else hint
     # vad_filter drops non-speech audio, so Whisper can't "hear" words in silence or room noise.
     # temperature: one fallback, not the default 6. A looping clip was re-decoded 6 times (50 s for 21 s of Tamil);
     # 0 alone leaves loops unrescued (474% error on one eval clip); [0, 0.4] fixes them at worst 2x.

@@ -12,7 +12,7 @@ import { EMOTIONS, summarize, textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { deleteMemory, deleteRecording, updateMemory, useAppState } from '../lib/store';
 import type { Memory, TranscribeResult } from '../lib/types';
-import { CANDIDATES } from '../lib/languages';
+import { spokenIn } from '../lib/languages';
 import { TranscribeError, fixScript } from '../lib/transcribe';
 import { transcribeRecording } from '../lib/longAudio';
 import { hasPin, useUnlocked } from '../lib/pin';
@@ -137,7 +137,7 @@ export function MemoryDetail({ id }: { id: string }) {
     if (!blob) return setAudioMissing(true);
     setRetxBusy(true);
     try {
-      const r = await fixScript(await transcribeRecording(blob, CANDIDATES, m.language));
+      const r = await fixScript(await transcribeRecording(blob, spokenIn(m.language), m.language));
       if (r.silent || !r.text.trim()) toast(t('detail.retxNothing')); else setRetx(r);
     } catch (e) {
       const kind = e instanceof TranscribeError ? e.kind : 'network';
