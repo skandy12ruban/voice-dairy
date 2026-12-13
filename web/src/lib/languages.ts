@@ -27,8 +27,7 @@ export const spokenIn = (lang: string) => [lang];
 /** Short voice commands ("yes", "remove …") may be English for anyone, so these choose between the two. */
 export const commandsIn = (lang: string) => (lang === 'en' ? ['en'] : [lang, 'en']);
 
-/** The language to switch to after detection: never one the person already said was wrong. null: show the list instead. */
-export function pickDetected(detected: string | null | undefined, rejected: string[]): string | null {
-  const code = LANGUAGES.some((l) => l.code === detected) ? detected! : 'en';
-  return rejected.includes(code) ? null : code;
+/** The language heard, or English when it isn't one the app knows. */
+export function pickDetected(detected: string | null | undefined): string {
+  return LANGUAGES.some((l) => l.code === detected) ? detected! : 'en';
 }

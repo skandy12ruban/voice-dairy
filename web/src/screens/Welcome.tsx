@@ -30,10 +30,7 @@ export function Welcome() {
   const [replying, setReplying] = useState(false);
   const [asked, setAsked] = useState(0); // bumped to ask "is this your language?" again
   const [relisten, setRelisten] = useState(0); // bumped to listen for hello again once the first screen is back
-  // Languages the person said were wrong: never detected again, so a Kannada speaker first heard as Telugu gets Kannada next.
-  const rejected = useRef<string[]>([]);
   const startLang = useRef({ speechLang: settings.speechLang, appLang: settings.appLang });
-  const candidates = () => LANGUAGES.map((l) => l.code).filter((c) => !rejected.current.includes(c));
   /** A label in the detected language, with English under it: if the guess was wrong, the screen is still readable. */
   const both = (key: Key) => (lang === 'en' ? t(key) : <>{t(key)}<span className="block text-sm font-medium opacity-75">{translate('en', key)}</span></>);
 
@@ -50,11 +47,10 @@ export function Welcome() {
     const res = await rec.stop();
     stopping.current = false;
     if (!res) return;
-    if (!candidates().length) return setPhase('picking'); // every language turned down: let them pick
     setPhase('detecting');
     let r;
     try {
-      r = await transcribeBlob(res.blob, candidates());
+      r = await transcribeBlob(res.blob, LANGUAGES.map((l) => l.code)); // every try is a fresh guess across all languages
     } catch {
       // Detection needs the speech server. Trying again can't help without it, so go straight to the list.
       setOffline(true);
@@ -62,9 +58,7 @@ export function Welcome() {
       return;
     }
     if (r.silent || !r.detectedLanguage) return setPhase('failed'); // heard nothing: worth another try
-    const code = pickDetected(r.detectedLanguage, rejected.current);
-    if (!code) return setPhase('picking');
-    setLanguage(code);
+    setLanguage(pickDetected(r.detectedLanguage));
     setPhase('detected');
   }
 
@@ -93,9 +87,8 @@ export function Welcome() {
     const said = intentOf(r.text, ['no', 'yes']);
     if (said === 'yes') return done();
     if (said === 'no') return tryAgain();
-    const next = r.detectedLanguage;
-    if (next && pickDetected(next, [...rejected.current, settings.speechLang]) === next) {
-      rejected.current.push(settings.speechLang);
+    const next = r.detectedLanguage && pickDetected(r.detectedLanguage);
+    if (next && next !== settings.speechLang) {
       setLanguage(next);
       setAsked((n) => n + 1); // still 'detected': the question is asked again in the new language
     }
@@ -105,7 +98,6 @@ export function Welcome() {
   function tryAgain() {
     stopSpeaking();
     rec.cancel();
-    rejected.current.push(settings.speechLang);
     setPhase('idle');
     updateSettings(startLang.current);
     setRelisten((n) => n + 1);
