@@ -224,9 +224,9 @@ def test_after_a_failure_gemini_rests_instead_of_stalling_every_step(monkeypatch
     for _ in range(2):
         with pytest.raises(Exception):
             engines.gemini_json("sys", "hi", {})
-    assert len(calls) == len(engines.GEMINI_FALLBACKS)  # the second call never went out
+    assert len(calls) == len(engines.GEMINI_FALLBACKS) + 1  # each model, the first once more; the second call never went out
     assert client.post("/api/analyze", json={"text": "office la nalla day"}).status_code == 502  # app falls back at once
-    assert len(calls) == len(engines.GEMINI_FALLBACKS)
+    assert len(calls) == len(engines.GEMINI_FALLBACKS) + 1
 
 
 def test_a_failed_optional_step_never_makes_analyze_fall_back(monkeypatch):
@@ -247,6 +247,24 @@ def test_a_follow_up_question_gets_the_conversation_so_far(monkeypatch):
     assert r.status_code == 200 and r.json()["memoryIds"] == ["m1"]
     assert "earlier: Q: When did I go to the temple? A: Yesterday, with your mother." in seen["user"]
     assert seen["user"].index("earlier:") < seen["user"].index("question: Who was with me?")
+
+
+def test_a_busy_first_model_gets_a_second_try(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    seen = []
+
+    class R:
+        def __init__(self, code): self.status_code = code
+        def json(self): return {"candidates": [{"content": {"parts": [{"text": '{"ok": 1}'}]}}]}
+
+    def post(url, **kw):
+        model = url.split("/models/")[1].split(":")[0]
+        seen.append(model)
+        return R(200 if len(seen) == 3 else 503 if model == engines.GEMINI_FALLBACKS[0] else 429)
+
+    monkeypatch.setattr(engines.http, "post", post)
+    assert engines.gemini_json("sys", "hi", {}) == {"ok": 1}
+    assert seen == [engines.GEMINI_FALLBACKS[0], engines.GEMINI_FALLBACKS[1], engines.GEMINI_FALLBACKS[0]]
 
 
 def test_english_words_written_in_latin_only_where_safe(monkeypatch):

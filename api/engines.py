@@ -704,7 +704,7 @@ GEMINI_ATTEMPT_S = 5.5
 
 # After Gemini fails (quota is per minute; venue Wi-Fi drops), skip it for a while: every step then falls back at once
 # instead of each one waiting out the 9 s budget again.
-GEMINI_REST_S = 60
+GEMINI_REST_S = 20
 gemini_rest_until = 0.0
 
 
@@ -733,7 +733,9 @@ def _gemini_json(system: str, user: str, schema: dict, budget: float | None = No
     first = os.getenv("GEMINI_MODEL", "").strip() or GEMINI_FALLBACKS[0]
     failures: list[str] = []  # every model's reason, so the log shows why the first one failed, not only the last
     deadline = time.monotonic() + (budget or GEMINI_BUDGET_S)
-    for model in dict.fromkeys([first, *GEMINI_FALLBACKS]):
+    # The first model gets a second try at the end: its 503s (overloaded) pass in seconds, and a fallback out of quota
+    # answers 429 at once, so one busy moment no longer fails the whole call.
+    for model in [*dict.fromkeys([first, *GEMINI_FALLBACKS]), first]:
         remaining = deadline - time.monotonic()
         if remaining < 1:
             break
