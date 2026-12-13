@@ -1,8 +1,8 @@
-# Voice Diary
+# Kural
 
 **Make remembering your life as easy as living it.**
 
-Voice Diary is a voice-first memory companion for older adults, people who find typing hard, and anyone who speaks their own language mixed with English (Tamil + English, Hindi + English, and more). You speak a memory, check the text, answer up to two gentle follow-up questions, and save it. Later you can browse a timeline and calendar, or ask *"What were my happiest moments last month?"*. Answers come only from memories you saved.
+Kural (குரல், "voice") is a voice-first memory companion for older adults, people who find typing hard, and anyone who speaks their own language mixed with English (Tamil + English, Hindi + English, and more). You speak a memory, check the text, answer up to two gentle follow-up questions, and save it. Later you can browse a timeline and calendar, or ask *"What were my happiest moments last month?"*. Answers come only from memories you saved.
 
 Built for **India Runs on Voice** (Scaler × Wispr Flow), **Everyday access** track.
 

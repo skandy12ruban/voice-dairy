@@ -170,7 +170,7 @@ export function Settings() {
         <Label>{t('set.data')}</Label>
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
           <Button onClick={guarded(() => setPassword('make'))}><KeyRound size={18} aria-hidden />{t('set.exportJson')}</Button>
-          <Button onClick={guarded(() => download('voice-diary.txt', new Blob([memories.map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' })))}>{t('set.exportTxt')}</Button>
+          <Button onClick={guarded(() => download('kural-diary.txt', new Blob([memories.map(memoryToText).join('\n\n----------\n\n')], { type: 'text/plain' })))}>{t('set.exportTxt')}</Button>
         </div>
         <label className="press inline-flex min-h-14 cursor-pointer items-center justify-center rounded-[18px] border-[1.5px] border-line-strong bg-surface px-5 text-[1.0625rem] font-semibold text-ink hover:bg-soft focus-within:outline-2 focus-within:outline-primary">
           {t('set.importJson')}
@@ -196,7 +196,7 @@ export function Settings() {
       <PasswordSheet open={password !== null} choose={password === 'make'} onClose={() => setPassword(null)} onSubmit={async (pw) => {
         if (password === 'make') {
           const file = await encrypt(await snapshot(), pw);
-          download(`voice-diary-backup-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(file)], { type: 'application/json' }));
+          download(`kural-backup-${new Date().toISOString().slice(0, 10)}.json`, new Blob([JSON.stringify(file)], { type: 'application/json' }));
           toast(t('backup.made'));
         } else if (password) {
           const data = await decrypt(password.file, pw); // throws on a wrong password: the sheet says so

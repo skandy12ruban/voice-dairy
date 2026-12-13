@@ -244,6 +244,19 @@ def test_english_fix_skipped_without_key_or_for_english(monkeypatch):
     assert engines.english_in_latin(e) is e
 
 
+def test_ideas_from_recent_entries(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema: seen.update(user=user)
+                        or {"questions": ["  How is Karthik doing?  ", "", "x" * 300]})
+    out = engines.ideas_gemini([{"id": "m1", "date": "2026-11-28", "title": "Karthik|came", "text": "Grandson\nvisited"}], "en", "2026-11-30")
+    assert out["questions"] == ["How is Karthik doing?", "x" * 160]
+    assert seen["user"].splitlines()[-1] == "2 days ago (Saturday)|Karthik came|Grandson visited"
+
+
+def test_ideas_route_needs_a_memory():
+    assert client.post("/api/ideas", json={"memories": [], "today": "2026-11-30"}).status_code == 422
+
+
 def test_answer_table_keeps_rows_on_one_line(monkeypatch):
     seen = {}
     monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema: seen.update(user=user) or {"answer": "ok", "memoryIds": []})

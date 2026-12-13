@@ -1,6 +1,6 @@
-# Working on Voice Diary
+# Working on Kural
 
-Voice Diary lets people speak a memory in Tamil, English or both and get back exactly what they said. Work here succeeds when a speaker would save a memory without editing it, and the app never loses or invents a word.
+Kural lets people speak a memory in Tamil, English or both and get back exactly what they said. Work here succeeds when a speaker would save a memory without editing it, and the app never loses or invents a word.
 
 ## What we're focused on
 

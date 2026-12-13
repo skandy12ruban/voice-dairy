@@ -4,6 +4,7 @@ import { type Key, useT } from '../i18n';
 import { Page, stickyHeader } from '../components/Layout';
 import { MemoryThumb } from '../components/Photos';
 import { Card, EmotionChip, RecordButton, emotionTone, fmtDuration } from '../components/ui';
+import { loadIdeas } from '../lib/ideas';
 import { textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { useAppState } from '../lib/store';
@@ -21,15 +22,28 @@ export function streakDays(memories: Memory[], now = new Date()): number {
 }
 
 /** Its own component so the 6-second tick re-renders this line, not the whole Home screen. */
-function RotatingPrompt() {
-  const { t } = useT();
+function RotatingPrompt({ memories }: { memories: Memory[] }) {
+  const { t, lang } = useT();
+  const [ideas, setIdeas] = useState<string[]>([]);
   const [prompt, setPrompt] = useState(() => new Date().getDate() % PROMPTS);
   useEffect(() => {
-    const id = setInterval(() => setPrompt((n) => (n + 1) % PROMPTS), 6000);
+    let live = true;
+    loadIdeas(memories, lang).then((qs) => {
+      if (live) setIdeas((old) => (old.join('\n') === qs.join('\n') ? old : (setPrompt(0), qs)));
+    });
+    return () => { live = false; };
+  }, [memories, lang]);
+  const count = ideas.length || PROMPTS;
+  useEffect(() => {
+    const id = setInterval(() => setPrompt((n) => (n + 1) % count), 6000);
     return () => clearInterval(id);
-  }, []);
+  }, [count]);
   // No aria-live: a screen reader shouldn't announce every rotation.
-  return <span key={prompt} className="fade-in flex min-h-[2.75em] items-center text-lg leading-snug text-body">{t(`prompt.${prompt}` as Key)}</span>;
+  return (
+    <span key={prompt} className="fade-in flex min-h-[2.75em] items-center text-lg leading-snug text-body">
+      {ideas.length ? ideas[prompt % count] : t(`prompt.${prompt % PROMPTS}` as Key)}
+    </span>
+  );
 }
 
 export function Home() {
@@ -62,7 +76,7 @@ export function Home() {
           <Card className="flex flex-col items-center gap-3 p-6 text-center lg:p-8">
             <div className="flex w-full flex-col items-center gap-1.5 pb-2">
               <span className="flex items-center gap-1.5 text-base font-semibold text-primary"><Sparkles size={16} aria-hidden />{t('home.needIdea')}</span>
-              <RotatingPrompt />
+              <RotatingPrompt memories={memories} />
             </div>
             {/* Mic last, so it sits low in the thumb's reach. */}
             <div className="pt-3"><RecordButton size={128} label={t('home.tapToRecord')} onClick={() => navigate('/record?auto=1')} /></div>

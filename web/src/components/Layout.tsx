@@ -20,7 +20,7 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
       {/* Desktop sidebar */}
       <aside className="sticky top-0 hidden h-dvh w-[250px] shrink-0 flex-col gap-6 border-r border-line bg-surface px-5 py-7 lg:flex">
         <div className="flex items-center gap-2.5">
-          <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-on-primary"><Mic size={22} aria-hidden /></span>
+          <img src="/icon.svg" alt="" className="size-10" />
           <span className="text-xl font-bold">{t('app.name')}</span>
         </div>
         <nav aria-label="Main" className="flex flex-col gap-1">

@@ -3,7 +3,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 // The Android and iOS apps wrap this same web build (dist/). Their API server is set with VITE_API_URL at build time.
 const config: CapacitorConfig = {
   appId: 'com.company.voicediary', // permanent once published to a store
-  appName: 'Voice Diary',
+  appName: 'Kural',
   webDir: 'dist',
   backgroundColor: '#F7F4FF', // matches the page, so there is no white flash before it paints
   plugins: {
