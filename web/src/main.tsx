@@ -28,8 +28,8 @@ if (Capacitor.isNativePlatform()) void NativeApp.addListener('backButton', ({ ca
 startSync();
 
 function FirstChoice() {
-  const { privacy } = useAppState().settings;
-  return useAppLocked() || privacy ? <App /> : <PrivacyChoice />;
+  const { privacy, onboarded } = useAppState().settings;
+  return useAppLocked() || privacy || !onboarded ? <App /> : <PrivacyChoice />; // new people choose it during onboarding
 }
 
 createRoot(document.getElementById('root')!).render(

@@ -9,9 +9,10 @@ import { useRecorder } from '../lib/recorder';
 import { navigate } from '../lib/router';
 import { updateSettings, useAppState } from '../lib/store';
 import { transcribeBlob } from '../lib/transcribe';
+import { PrivacyChoice } from './PrivacyChoice';
 import { speak, stopSpeaking } from '../lib/tts';
 
-type Phase = 'idle' | 'listening' | 'detecting' | 'detected' | 'failed' | 'picking' | 'setup';
+type Phase = 'idle' | 'listening' | 'detecting' | 'detected' | 'failed' | 'picking' | 'privacy' | 'setup';
 
 /** First screen. The person just says hello: the app works out their language, switches to it, and asks them to
  *  confirm. They can try again as often as they like, or pick from the list instead. */
@@ -117,11 +118,11 @@ export function Welcome() {
     if (await rec.start({ silenceMs: 1500, noSpeechMs: 7000, maxMs: 8000, onAuto: () => finishRef.current() })) setPhase('listening');
   }
 
-  /** Language chosen: one more step for the app lock and a daily reminder, both optional. */
+  /** Language chosen: where the diary is kept, then the app lock and a daily reminder, both optional. */
   function done() {
     stopSpeaking();
     rec.cancel();
-    setPhase('setup');
+    setPhase('privacy');
   }
 
   function finish() {
@@ -130,6 +131,8 @@ export function Welcome() {
   }
 
   const heard = langInfo(settings.speechLang);
+
+  if (phase === 'privacy') return <PrivacyChoice onBack={() => setPhase('detected')} onChosen={() => setPhase('setup')} />;
 
   if (phase === 'setup') {
     return (

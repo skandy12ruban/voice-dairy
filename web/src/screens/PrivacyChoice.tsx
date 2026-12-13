@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { Building2, Languages, Loader2, type LucideIcon, Server, Smartphone, Sparkles } from 'lucide-react';
+import { Building2, ChevronLeft, Languages, Loader2, type LucideIcon, Server, Smartphone, Sparkles } from 'lucide-react';
 import { type Key, useT } from '../i18n';
-import { Button, Card, Sheet, toast } from '../components/ui';
+import { Button, Card, IconButton, Sheet, toast } from '../components/ui';
 import { ReadAloud } from '../components/ReadAloud';
 import { prewarm } from '../lib/tts';
 import { LANGUAGES, UI_LANGS } from '../lib/languages';
@@ -33,7 +33,9 @@ export function PrivacyOptions({ value, onChange }: { value: Privacy; onChange: 
   );
 }
 
-export function PrivacyChoice() {
+/** During onboarding (onBack/onChosen given) it comes right after the language is found, in that language, so it has a
+ *  back button instead of a language picker. Shown alone, it asks people who set the app up before this choice existed. */
+export function PrivacyChoice({ onBack, onChosen }: { onBack?: () => void; onChosen?: () => void } = {}) {
   const { t, lang } = useT();
   const { settings, memories } = useAppState();
   const [choice, setChoice] = useState<Privacy>('standard');
@@ -50,6 +52,7 @@ export function PrivacyChoice() {
   return (
     <div className="fade-in mx-auto flex min-h-(--app-h) w-full max-w-[520px] flex-col gap-5 px-6 pt-12 pb-8">
       <div className="flex items-center justify-between gap-3">
+        {onBack ? <IconButton label={t('c.back')} onClick={onBack}><ChevronLeft size={24} /></IconButton> : (
         <label className="flex min-h-12 items-center gap-2 rounded-full border-[1.5px] border-line-strong bg-surface px-4 text-ink focus-within:outline-2 focus-within:outline-primary">
           <Languages size={20} aria-hidden />
           <select aria-label={t('set.appLang')} value={lang} className="min-h-12 bg-surface text-lg font-semibold text-ink outline-none"
@@ -57,6 +60,7 @@ export function PrivacyChoice() {
             {UI_LANGS.map((code) => <option key={code} value={code}>{LANGUAGES.find((l) => l.code === code)!.native}</option>)}
           </select>
         </label>
+        )}
         <ReadAloud text={spoken.join(' ')} />
       </div>
       <h1 className="m-0 text-[2rem] leading-tight font-bold tracking-tight">{t('privacy.title')}</h1>
@@ -82,7 +86,7 @@ export function PrivacyChoice() {
           <p className="m-0">{t('privacy.lostPhone')} {t('privacy.map')}</p>
         </div>
       </details>
-      <div className="mt-auto"><Button variant="primary" size="lg" className="w-full" onClick={() => void choosePrivacy(choice)}>{t('c.continue')}</Button></div>
+      <div className="mt-auto"><Button variant="primary" size="lg" className="w-full" onClick={() => void choosePrivacy(choice).then((r) => r.ok && onChosen?.())}>{t('c.continue')}</Button></div>
     </div>
   );
 }
