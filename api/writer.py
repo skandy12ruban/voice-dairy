@@ -591,6 +591,21 @@ def unless_changed():
         raise HTTPException(409, "the memory changed")
 
 
+def retitle(memory: dict, told_before: str, lang: str, clock: Clock):
+    """New words can change what a memory is about, so its title is written again from them. If that fails, the title
+    keeps its corrected words."""
+    told = told_in(memory)
+    if told == told_before:
+        return
+    try:
+        title = engines.analyze_gemini(told, lang, f"{clock.minute} {clock.today:%A}")["title"]
+    except Exception as e:
+        engines.log.warning("Writer could not retitle a memory: %s", type(e).__name__)
+        return
+    if title:
+        memory["ai"]["title"] = title
+
+
 def keep_telling(diary_id: int, new: dict, stored: list[diary.StoredMemory], clock: Clock, lang: str) -> tuple[diary.StoredMemory, dict | None]:
     recently = clock.instant - timedelta(minutes=SAID_TWICE_MINUTES)
     for s in stored:
@@ -620,6 +635,8 @@ def ask_writer(ask: WriterAsk, diary_id: int = Depends(diary.current_diary)):
             return writer_reply(line(lang, "again"))
         reply, names = answered(plan, book, names, lang)
 
+    for n in work.changed:
+        retitle(work.copies[n], told_in(book.pages[n].memory), lang, clock)
     with unless_changed():
         latest = book.pages | {n: diary.put_memory(diary_id, work.copies[n], book.pages[n].version) for n in work.changed}
         if work.new:
