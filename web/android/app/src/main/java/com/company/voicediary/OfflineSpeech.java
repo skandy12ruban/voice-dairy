@@ -53,7 +53,8 @@ public class OfflineSpeech extends Plugin {
             destroy();
             Context ctx = getContext();
             onDevice = Build.VERSION.SDK_INT >= 31 && SpeechRecognizer.isOnDeviceRecognitionAvailable(ctx);
-            if (!onDevice && !SpeechRecognizer.isRecognitionAvailable(ctx)) {
+            boolean onlyOnPhone = Boolean.TRUE.equals(call.getBoolean("onlyOnPhone", false));
+            if (!onDevice && (onlyOnPhone || !SpeechRecognizer.isRecognitionAvailable(ctx))) {
                 call.reject("Speech recognition is not available on this device");
                 return;
             }

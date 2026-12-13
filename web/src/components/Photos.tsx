@@ -78,7 +78,7 @@ export function Photos({ memory }: { memory: Memory }) {
       {ids.length < MAX_PHOTOS && (
         // Touch screens get two choices: the camera straight away, or the gallery. A mouse-and-keyboard computer has
         // no camera flow worth offering, so it keeps the single file picker (its label still reads "Add photos").
-        <div className="grid gap-2.5 pointer-coarse:grid-cols-2">
+        <div className="grid gap-2.5 pointer-coarse:grid-cols-[repeat(auto-fit,minmax(min(100%,9rem),1fr))]">
           <label className={`${PICK} hidden border-0 bg-primary text-on-primary hover:bg-primary-hover pointer-coarse:inline-flex ${busy ? 'opacity-60' : ''}`}>
             <Camera size={20} aria-hidden />{busy ? t('photos.adding') : t('photos.camera')}
             <input type="file" accept="image/*" capture="environment" disabled={busy} className="sr-only" onChange={onPick} />

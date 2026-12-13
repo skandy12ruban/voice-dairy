@@ -34,7 +34,7 @@ def cer(ref, hyp):
 
 
 def post(base, path, body, timeout=90):
-    req = urllib.request.Request(base + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
+    req = urllib.request.Request(base + path, json.dumps(body).encode(), {"Content-Type": "application/json", "X-Diary-Mode": "standard"})
     t = time.monotonic()
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:

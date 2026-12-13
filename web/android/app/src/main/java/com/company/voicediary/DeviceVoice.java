@@ -2,6 +2,7 @@ package com.company.voicediary;
 
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.UtteranceProgressListener;
+import android.speech.tts.Voice;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -10,6 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -47,11 +49,26 @@ public class DeviceVoice extends Plugin {
             if (!Boolean.TRUE.equals(ready)) { call.reject("No text-to-speech engine"); return; }
             if (tts.isLanguageAvailable(locale) < TextToSpeech.LANG_AVAILABLE) { call.reject("No voice installed for " + locale); return; }
             tts.setLanguage(locale);
+            tts.setSpeechRate(call.getFloat("pace", 1f));
+            if (Boolean.TRUE.equals(call.getBoolean("onlyOnPhone", false))) {
+                Voice onPhone = voiceOnPhone(locale);
+                if (onPhone == null || tts.setVoice(onPhone) != TextToSpeech.SUCCESS) { call.reject("No voice on this phone for " + locale); return; }
+            }
             String id = UUID.randomUUID().toString();
             speaking.put(id, call);
             // QUEUE_FLUSH: a new sentence replaces the one playing, whose call then resolves through onStop.
             if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, id) != TextToSpeech.SUCCESS) done(id);
         });
+    }
+
+    private Voice voiceOnPhone(Locale locale) {
+        Set<Voice> voices = tts.getVoices();
+        if (voices == null) return null;
+        for (Voice v : voices) {
+            boolean installed = !v.getFeatures().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED);
+            if (installed && !v.isNetworkConnectionRequired() && v.getLocale().getLanguage().equals(locale.getLanguage())) return v;
+        }
+        return null;
     }
 
     @PluginMethod

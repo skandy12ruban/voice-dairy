@@ -49,6 +49,7 @@ export type Settings = {
   helpfulYes: number;
   helpfulNo: number;
   pinHash?: string; // "salt:sha256" of the 4-digit PIN for hidden memories and the app lock
+  privacy?: 'standard' | 'private';
   speechEngine?: 'sarvam' | 'whisper'; // speech-to-text, chosen in Settings; whisper by default
   voice?: 'dhvani' | 'device'; // who reads aloud: DhVaani (the phone's voice if it can't be reached), or the phone's voice
   appLock?: boolean; // ask for Face ID / fingerprint or the PIN to open the app

@@ -18,9 +18,10 @@ docker compose up --build
 
 1. Wait until the log shows the services are up. The **first start takes about 5–10 minutes**: it builds the images and downloads two models (speech recognition about 500 MB, read-aloud voice about 500 MB). Later starts take seconds.
 2. Open **http://localhost:3000** and allow the microphone when asked.
-3. Tap the mic, say a few words, and follow the spoken prompts.
+3. Choose **Standard** or **Private** (see [Where the diary is kept](#where-the-diary-is-kept)).
+4. Tap the mic, say a few words, and follow the prompts.
 
-To stop: press `Ctrl+C`, or run `docker compose down`. Your diary is kept in the browser, so it's still there next time.
+To stop: press `Ctrl+C`, or run `docker compose down`. Your diary is still there next time. Don't add `-v`: that deletes the server's copies.
 
 ### Optional: smarter understanding with Gemini
 
@@ -46,6 +47,22 @@ All settings are explained in [`.env.example`](.env.example).
 
 On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS when not on `localhost`).
 
+## Where the diary is kept
+
+People choose on the first screen, before anything goes to an outside company or is saved on the server. People who already used the app see the same choice after updating. Settings can switch at any time.
+
+| | Standard (selected at first) | Private |
+|---|---|---|
+| Memories, photos, recordings | On the phone, with a copy on our server. Hidden memories stay on the phone. | Only on the phone |
+| Who gets the voice and words | Sarvam and Google, when their keys are set | Our own server, which keeps nothing. No outside company. |
+| Tamil and English mixed | Better | Usually more mistakes |
+| The Writer | Available | Off |
+
+- The phone is always the working copy. In Standard, changes are sent in order and tried again until the server confirms them (`web/src/lib/sync.ts`).
+- Moving to Private first checks that the phone has every memory, photo and recording, and fetches what is missing. Only then is the server's copy deleted. If any step fails, nothing is deleted and the person is told why.
+- Every request from the app says which mode it is in (`X-Diary-Mode`); a request without it counts as Private. In Private the server refuses its own calls to Sarvam, Google and place names (`api/privacy.py`, `tts/privacy.py`).
+- There are no accounts, so the server's copy can't be opened on a new phone. Moving to a new phone needs a backup, which holds memories and photos but not recordings.
+
 ## What works
 
 | Step | What happens |
@@ -63,15 +80,16 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 | Archive, hide, delete | **Archive** takes a memory off Home, the timeline, calendar and map; Ask can still use it. **Hide** does the same and also keeps it from Ask and Gemini, behind a **4-digit PIN** chosen the first time you hide something. Both are undone from the memory, and listed under the Archived / Hidden filters. The PIN can be changed in Settings; *Forgot PIN?* resets it by deleting the hidden memories (there is no account to prove who you are), which an encrypted backup can bring back. |
 | Photos | Add up to 10 photos to any memory from its page (camera or gallery). They're shrunk on the phone to at most 1600 px and kept next to the recordings. |
 | Encrypted backup | Settings → *Back up (encrypted)* saves memories and photos in one file, locked with a password you choose (AES-256-GCM, key from PBKDF2-SHA256 with 310,000 rounds, all in the browser). *Restore from backup* asks for the password; older unencrypted backups still restore. With hidden memories, both exports ask for the PIN first. |
-| Crisis care | A memory or question about wanting to die or self-harm (English, Hindi, Tamil, Tanglish) stays on the phone: it isn't sent to Gemini, gets no follow-up questions, and shows free helplines to tap and call: Tele-MANAS 14416, Elderline 14567, emergency 112. |
+| Crisis care | When a memory or question is about wanting to die or self-harm (English, Hindi, Tamil, Tanglish), its text is never sent to Gemini, it gets no follow-up questions, and the app shows free helplines to tap and call: Tele-MANAS 14416, Elderline 14567, emergency 112. In Standard, Sarvam or Google may already have received the recording, because the app knows what was said only after it is transcribed. |
 | Voice problems | Silence, noise, no connection, microphone blocked, unsupported browser and unfinished drafts each get a clear message, a retry, and a "type instead" option. Recordings are kept as drafts until you save or discard. |
-| Read-aloud voice | **Sarvam** (`bulbul:v3`) when `SARVAM_API_KEY` is set. Otherwise, or when Sarvam fails, **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; common prompts are pre-generated and cached. It works out of the box, with no token or key. |
+| Read-aloud voice | **Sarvam** (`bulbul:v3`) when `SARVAM_API_KEY` is set. Otherwise, or when Sarvam fails, **DhVaani-0.5** (ARTPARK-IISc, 27 Indian languages) runs in the `tts` container and streams each sentence as soon as it's ready; the app's own prompts are pre-generated and cached. In Private only DhVaani, or a voice that works inside the phone, reads aloud. It works out of the box, with no token or key. |
 | Accessibility | 18px base text, Normal / Large / Extra-large text sizes, tap targets of 56px or more, high contrast, dark theme, read-aloud prompts, keyboard and screen-reader labels. |
 
 ## How speech works
 
 ![How speech works: record, transcribe, confirm, understand, save](docs/speech-flow.svg)
 
+- **Private** uses only Whisper, on our server or on the phone. The rest of this section is about Standard.
 - **Sarvam** (`saaras:v4`) is the primary engine for transcription and language detection. It writes English words in English letters inside Tamil speech. Set `SARVAM_API_KEY` in `.env` to turn it on.
 - **First fallback:** Google's `gemini-transcribe-1`, when `GEMINI_API_KEY` is set and Sarvam fails or has no key.
 - **Last resort:** `faster-whisper small` runs locally inside the `api` container. It's also the only engine when no key is set, and then no recording leaves the server.
@@ -88,7 +106,7 @@ On Android Chrome, use "Add to Home screen" to install it as an app (needs HTTPS
 - Model: [ARTPARK-IISc/DhVaani-0.5](https://huggingface.co/ARTPARK-IISc/DhVaani-0.5) by ARTPARK and IISc, licensed **CC-BY-NC-4.0** (non-commercial). The official repo is gated, so the app downloads an unmodified, ungated mirror, [skandyruban/DhVaani-0.5](https://huggingface.co/skandyruban/DhVaani-0.5), shared under that licence. No token is needed. On first start, the `tts` service downloads it (about 500 MB, needs internet) into the `tts-models` volume.
 - To use the official repo instead, accept its terms on Hugging Face and set `DHVAANI_REPO=ARTPARK-IISc/DhVaani-0.5` and `HF_TOKEN` in `.env`.
 - Reference voice: the model's own `samples/tamil.wav` (zero-shot voice cloning). No model files are committed here.
-- Speed on a laptop CPU, 8 flow-matching steps: the first sentence starts in about 5–6 s, later sentences stream as they play, and cached phrases are instant.
+- Speed on a laptop CPU, 8 flow-matching steps: the first sentence starts in about 5–6 s, or about 15 s on a busy laptop. Later sentences stream as they play, and cached phrases are instant.
 
 ## Architecture
 
@@ -106,16 +124,19 @@ docker-compose.yml
 └── tts/   FastAPI + DhVaani-0.5 (PyTorch CPU)  (/api/tts/health, /api/tts/speak streamed NDJSON, /api/tts/prewarm)
 ```
 
-- Memories and settings are stored in **localStorage**; audio and photos are stored in **IndexedDB**. Nothing is synced to a cloud.
+- Memories and settings are stored in **localStorage**; audio and photos are stored in **IndexedDB**. In Standard a copy is also kept on our server: memories in MySQL, photos and recordings in the `diary-files` volume.
 - Without a Gemini key, understanding a memory and Ask Your Past run **on the device**, using Tamil / English keyword rules. Summaries always use your own sentences, so the app can't make up facts.
 
 ## Tests
 
 ```bash
 cd web && npm install && npm test                          # understanding, date ranges, spoken yes/no in 8 languages, PIN, backup encryption, crisis phrases
-docker compose run --rm --no-deps api python -m pytest -q  # API: silence, engine fallback, input validation, Gemini prompts, number removal, no input echo
+docker compose up -d --wait mysql api                      # the API tests need the diary's database
+docker compose exec -T api python -m pytest -q             # API: speech, Private mode, the server diary, the Writer, Gemini prompts, number removal
 docker compose run --rm --no-deps -v ./tts:/tts -w /tts api python -m pytest -q  # voice: Sarvam, caching, DhVaani fallback
 ```
+
+To try Standard without spending credits, point `SARVAM_URL` and `GEMINI_URL` at a local stand-in (see `.env.example`).
 
 ## Evaluation
 
@@ -143,9 +164,10 @@ Under a burst of 36 Gemini calls in a row, some calls passed the 6 s limit and f
 
 ## Security and privacy
 
-- **No accounts, no server database:** memories, photos and recordings live on the phone. The server keeps nothing and logs only metadata (durations, languages, counts), never what was said.
+- **No accounts:** in Private, memories, photos and recordings live only on the phone. In Standard our server also keeps a copy, opened by a random secret that only the phone holds. Logs keep only metadata (durations, languages, counts), never what was said.
+- **Read-aloud:** the disk cache holds only the app's own phrases. In Standard, recently read sentences stay in memory for at most an hour; in Private they aren't kept.
 - **Gemini sees the minimum:** phone, account, card and ID numbers, email addresses and PINs are removed on the server first (`redact` in `api/engines.py`). Hidden memories are never sent. Memory text sits in a JSON or table field that the prompts treat as data, never as instructions; Ask refuses off-topic questions and won't reveal its rules.
-- **Crisis care:** a memory or question about wanting to die or self-harm (English, Hindi, Tamil, Tanglish) stays on the phone, gets no probing follow-up questions, and shows free helplines: Tele-MANAS 14416, Elderline 14567, emergency 112 (`web/src/lib/safety.ts`).
+- **Crisis care:** text about wanting to die or self-harm is never sent to Gemini. The phone checks first and the server checks again (`web/src/lib/safety.ts`, `api/safety.py`). In Standard the recording may already have reached Sarvam or Google.
 - **Web hardening (`web/nginx.conf`):** strict Content Security Policy (only this app's scripts; data only to this server), no framing, `no-store` on API replies, per-IP rate limits so nobody nearby can drain the Gemini quota, server version hidden.
 - **API:** errors never echo the input or show a stack trace; the API documentation pages are switched off.
 - **Backups** are encrypted with the user's password; exports need the PIN when hidden memories exist.
@@ -161,19 +183,19 @@ Under a burst of 36 Gemini calls in a row, some calls passed the 6 s limit and f
 5. **Hide with a PIN:** open *Lunch with old office friends* → **Hide** → choose a PIN (e.g. 2580) twice. It leaves the timeline; tap the **Hidden** filter and enter the PIN to see it again.
 6. **Ask:** *"What were my happiest moments this week?"* → a spoken answer from saved memories only; tap a result to open it.
 
-**After the demo:** Settings → *Start over as a new user* wipes memories, photos, recordings and the PIN from that device. Don't run `eval/run_eval.py` in the hour before going on stage: it can use up Gemini's per-minute quota, and the app then gives its simpler on-device answers.
+**After the demo:** Settings → *Start over as a new user* wipes memories, photos, recordings and the PIN from that device, and the server's copy. Don't run `eval/run_eval.py` in the hour before going on stage: it can use up Gemini's per-minute quota, and the app then gives its simpler on-device answers.
 
 ## Known limitations (honest list)
 
 - **Mixed-language accuracy:** the local `small` model handles clear Tamil well, but Tamil + English may come out in Tamil script or be partly wrong. That's why every transcript must be confirmed and can be edited. Sarvam handles mixed speech much better when its key is set.
 - **CPU speed:** the local model takes a few seconds per recording on a laptop. Set `WHISPER_MODEL=base` for faster but less accurate results.
-- **Live text** while recording uses the browser's speech service; in Chrome this sends audio to Google. The saved transcript, and *Speak to type*, come through our own server.
+- **Live text** while recording uses the browser's or phone's speech service; in Chrome this sends audio to Google. In Private it's off, unless an Android phone can do it on the device.
 - **Without Gemini** the on-device labelling rules only know English, Tanglish and Tamil words, so a Hindi memory gets almost no feelings or category.
 - **Rate limits** are per IP address. Behind Docker Desktop all visitors can appear as one address and share a single limit.
 - **Interface languages:** only English and Tamil are built in. For other detected languages, speech works but the interface stays in English.
-- **Accounts:** there are none. Everything is stored on the device (the app asks the browser to keep it). Back up with Settings → *Back up (encrypted)* and restore on another device with *Restore from backup*; photos are in the backup, recordings aren't. A forgotten backup password can't be recovered. Settings → *Start over as a new user* wipes this device's diary and shows Welcome again.
+- **Accounts:** there are none. The server's copy can't be opened from another phone. Back up with Settings → *Back up (encrypted)* and restore on another device with *Restore from backup*; photos are in the backup, recordings aren't. A forgotten backup password can't be recovered. Settings → *Start over as a new user* wipes the diary and shows the first screen again.
 - **Gemini API terms:** on Google's free tier, prompts may be used to improve Google's products. Use a key from a project with billing turned on before real users add memories.
-- **Fonts** load from Google Fonts, and the map from OpenStreetMap: both see the visitor's IP address, not any memory.
+- **Fonts** come with the app. The map comes from OpenStreetMap, which sees the visitor's IP address, not any memory.
 - **Crisis detection** is a phrase list for 4 languages, not a clinical tool; it can miss indirect wording.
 - **The PIN is a lock, not encryption:** hidden memories are still plain text in browser storage on the phone (backups are encrypted). 5 wrong tries mean a 30-second wait; a forgotten PIN can only be reset by deleting the hidden memories.
 - **Map images** come from OpenStreetMap servers, which see roughly which area you are looking at. Memories at the same spot overlap on the map.

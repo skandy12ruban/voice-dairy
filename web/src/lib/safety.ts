@@ -1,8 +1,9 @@
 // Words that mean the person may be thinking of ending their life or harming themselves.
-// Checked on the phone, so such a memory is never sent to Gemini and never gets probing follow-up questions;
-// the app shows helplines instead. Phrases, not single words, to avoid "dying to see you" style false alarms.
+// Checked on the phone, so the text of such a memory is never sent to Gemini and never gets probing follow-up questions;
+// the app shows helplines instead. In Standard, Sarvam or Google may have heard the recording before its words are known. Phrases, not single words, to avoid "dying to see you" style false alarms.
+// api/safety.py holds the same phrases for the server (safety.test.ts checks that they match).
 // shortcut: English, Hindi, Tamil and Tanglish phrases only; extend for the other 5 languages before a wider launch.
-const PHRASES = [
+export const PHRASES = [
   // English
   'want to die', 'wanna die', 'wish i was dead', 'wish i were dead', 'kill myself', 'end my life', 'end it all', 'take my life',
   'suicide', 'suicidal', 'no reason to live', 'better off dead', "don't want to live", 'do not want to live', 'hurt myself', 'harm myself',

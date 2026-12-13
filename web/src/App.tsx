@@ -17,6 +17,7 @@ import { DiaryBook } from './screens/DiaryBook';
 import { RecordFlow } from './screens/RecordFlow';
 import { Settings } from './screens/Settings';
 import { Welcome } from './screens/Welcome';
+import { Writer, useWriterOpen } from './screens/Writer';
 import { prewarm, stopSpeaking, voiceStatus } from './lib/tts';
 import { langInfo } from './lib/languages';
 import { enrichMemories } from './lib/searchIndex';
@@ -31,6 +32,7 @@ export default function App() {
   const { path } = useRoute();
   const { t, lang, locale } = useT();
   const [draftAsked, setDraftAsked] = useState(false);
+  const writerOpen = useWriterOpen();
 
   // Hidden search words (tags, place names) for new, edited and older memories, a little at a time (searchIndex.ts).
   useEffect(() => { void enrichMemories(); }, [memories]);
@@ -90,7 +92,8 @@ export default function App() {
       {locked && <LockScreen />}
       {/* Hidden, not unmounted, while locked: a recording or draft in progress keeps its state behind the lock. */}
       <div hidden={locked}>
-      {content}
+      <div {...(writerOpen ? { inert: '' } : {})}>{content}</div>
+      {writerOpen && <Writer />}
       <ProblemSheet open={showDraft} icon={<Mic size={28} />} title={t('p.unfinishedTitle')}
         body={t('p.unfinished', { time: draft ? new Date(draft.createdAt).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) : '' })}
         actions={<>

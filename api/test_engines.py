@@ -6,9 +6,10 @@ import pytest
 from fastapi.testclient import TestClient
 
 import engines
+import privacy
 from main import app
 
-client = TestClient(app)
+client = TestClient(app, headers={"X-Diary-Mode": "standard"})
 
 
 wav_bytes = engines.to_wav
@@ -30,12 +31,16 @@ GOOGLE_OK = (200, {"status": "completed", "steps": [{"content": [{"type": "text"
 
 
 @pytest.fixture(autouse=True)
+def standard_mode():
+    chosen = privacy._standard.set(True)
+    yield
+    privacy._standard.reset(chosen)
+
+
+@pytest.fixture(autouse=True)
 def no_speech_keys(monkeypatch):
-    monkeypatch.setattr(engines, "gemini_rest_until", 0.0)
     monkeypatch.delenv("SARVAM_API_KEY", raising=False)
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
-        monkeypatch.delenv(k, raising=False)
     monkeypatch.delenv("SPEECH_ENGINE", raising=False)
 
 
@@ -47,7 +52,7 @@ def services(monkeypatch):
     monkeypatch.setenv("GEMINI_API_KEY", "g-test")
     monkeypatch.setattr(engines, "has_speech", lambda s: True)
     monkeypatch.setattr(engines, "transcribe_local", lambda s, c, p=None, x=None: {"text": "vanakkam", "engine": "local"})
-    replies, calls = {engines.SARVAM_URL: SARVAM_OK, engines.GOOGLE_URL: GOOGLE_OK}, []
+    replies, calls = {engines.SARVAM_SPEECH_URL: SARVAM_OK, engines.GOOGLE_SPEECH_URL: GOOGLE_OK}, []
 
     def post(url, **kw):
         calls.append((url, kw))
@@ -70,12 +75,12 @@ def test_sarvam_answers_first(services):
     _, calls = services
     r = heard()
     assert r["text"] == "Office-ல meeting இருந்துச்சு." and r["engine"] == "sarvam" and r["detectedLanguage"] == "ta"
-    assert "fallbackReason" not in r and [url for url, _ in calls] == [engines.SARVAM_URL]
+    assert "fallbackReason" not in r and [url for url, _ in calls] == [engines.SARVAM_SPEECH_URL]
 
 
 def test_google_answers_when_sarvam_fails(services):
     replies, _ = services
-    replies[engines.SARVAM_URL] = (429, {})
+    replies[engines.SARVAM_SPEECH_URL] = (429, {})
     r = heard()
     assert r["text"] == "மீட்டிங் இருந்துச்சு." and r["engine"] == "google" and r["detectedLanguage"] == "ta"
     assert r["fallbackReason"] == "sarvam_unavailable"
@@ -83,11 +88,11 @@ def test_google_answers_when_sarvam_fails(services):
 
 def test_google_gets_a_second_turn_when_overloaded(services, monkeypatch):
     replies, calls = services
-    replies[engines.SARVAM_URL] = (500, {})
+    replies[engines.SARVAM_SPEECH_URL] = (500, {})
     post = engines.http.post
 
     def overloaded_once(url, **kw):
-        replies[engines.GOOGLE_URL] = GOOGLE_OK if any(u == engines.GOOGLE_URL for u, _ in calls) else (503, {})
+        replies[engines.GOOGLE_SPEECH_URL] = GOOGLE_OK if any(u == engines.GOOGLE_SPEECH_URL for u, _ in calls) else (503, {})
         return post(url, **kw)
 
     monkeypatch.setattr(engines.http, "post", overloaded_once)
@@ -96,7 +101,7 @@ def test_google_gets_a_second_turn_when_overloaded(services, monkeypatch):
 
 def test_whisper_answers_when_both_services_fail(services):
     replies, _ = services
-    replies[engines.SARVAM_URL] = replies[engines.GOOGLE_URL] = (500, {})
+    replies[engines.SARVAM_SPEECH_URL] = replies[engines.GOOGLE_SPEECH_URL] = (500, {})
     assert heard() == {"text": "vanakkam", "engine": "local", "fallbackReason": "sarvam_unavailable"}
 
 
@@ -175,16 +180,12 @@ def test_tanglish_detection():
 
 def test_analyze_without_key_is_key_not_set(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
-        monkeypatch.delenv(k, raising=False)
     assert client.post("/api/analyze", json={"text": "hello"}).status_code == 503
     assert client.get("/api/health").json()["understanding"] == "local"
 
 
 def test_answer_without_key_is_key_not_set(monkeypatch):
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
-        monkeypatch.delenv(k, raising=False)
     r = client.post("/api/answer", json={"question": "happy?", "memories": [], "today": "2026-11-30"})
     assert r.status_code == 503
 
@@ -347,8 +348,6 @@ def test_a_swap_must_sound_like_the_word_not_translate_it():
 def test_english_fix_skipped_without_key_or_for_english(monkeypatch):
     monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("called")))
     monkeypatch.delenv("GEMINI_API_KEY", raising=False)
-    for k in ("BEDROCK_API_KEY", "BEDROCK_REGION", "BEDROCK_MODEL"):
-        monkeypatch.delenv(k, raising=False)
     r = {"text": "இன்னைக்கு மீட்டிங்", "detectedLanguage": "ta", "words": []}
     assert engines.english_in_latin(r) is r
     monkeypatch.setenv("GEMINI_API_KEY", "test")
@@ -814,3 +813,26 @@ def test_no_live_text_keeps_the_english_word_fix(monkeypatch):
 def test_private_numbers_skip_the_fusion(monkeypatch):
     r, seen = fused(monkeypatch, "call 98765 43210", live="call 98765 43210", text="call 98765 43210")
     assert r["fused"] is False and seen == []
+
+
+def test_while_gemini_rests_the_reason_it_stopped_is_remembered(monkeypatch):
+    import httpx
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines.http, "post", lambda *a, **kw: httpx.Response(429))
+    for _ in range(2):
+        with pytest.raises(engines.GeminiRefused) as refused:
+            engines.gemini_json("sys", "hi", {})
+        assert refused.value.status == 429
+
+
+def test_live_words_about_wanting_to_die_are_not_sent_for_joining(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test")
+    monkeypatch.setattr(engines, "gemini_json", lambda *a, **k: (_ for _ in ()).throw(AssertionError("sent")))
+    assert engines.fuse_live({"text": "office was hard", "detectedLanguage": "en", "words": []}, "I want to die") is None
+
+
+def test_earlier_turns_about_wanting_to_die_are_left_out(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, *a, **k: seen.update(user=user) or {"answer": "ok", "memoryIds": []})
+    engines.answer_gemini("who was there?", [], "en", "2026-12-13", [{"question": "I want to die", "answer": "x"}, {"question": "the temple?", "answer": "Sunday"}])
+    assert "temple" in seen["user"] and "want to die" not in seen["user"]

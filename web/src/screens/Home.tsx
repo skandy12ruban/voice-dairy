@@ -8,6 +8,7 @@ import { textOf } from '../lib/memoryAI';
 import { navigate } from '../lib/router';
 import { useAppState } from '../lib/store';
 import type { Memory } from '../lib/types';
+import { WriterDoor } from './Writer';
 
 const PROMPTS = 8;
 
@@ -69,6 +70,8 @@ export function Home() {
             <span className="pt-3 text-lg font-bold">{t('home.tapToRecord')}</span>
             {memories.length === 0 && <span className="text-base text-muted">{t('home.firstTime')}</span>}
           </Card>
+
+          {settings.privacy === 'standard' && <WriterDoor />}
 
           <div className="flex flex-wrap gap-2.5">
             {streak > 0 && <span className="rounded-full bg-sage px-3.5 py-1.5 text-[0.9375rem] font-bold text-sage-ink">{t('home.streak', { n: streak })}</span>}

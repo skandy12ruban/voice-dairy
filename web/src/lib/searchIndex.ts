@@ -2,6 +2,7 @@
 // saved without them (before tags existed, or while Gemini was down), and town/city names for where a memory was recorded.
 import { understand } from './analyze';
 import { apiUrl } from './api';
+import { diaryMode, modeHeader } from './diaryApi';
 import { textOf } from './memoryAI';
 import { inCrisis } from './safety';
 import { getState, updateMemory } from './store';
@@ -22,11 +23,11 @@ const fullText = (m: Memory) => [textOf(m), ...m.followUps.map((f) => f.answer)]
 
 /** Hidden memories never go to Gemini; ones about wanting to die stay on the phone (README: crisis care). */
 const needsTags = (m: Memory) => !m.ai.tags && m.status !== 'hidden' && !inCrisis(fullText(m));
-const needsPlace = (m: Memory) => !!m.location && m.placeNames?.at !== placeKey(m);
+const needsPlace = (m: Memory) => m.status !== 'hidden' && !!m.location && m.placeNames?.at !== placeKey(m);
 
 async function addPlace(m: Memory): Promise<boolean> {
   const res = await fetch(apiUrl('/api/place-names'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...modeHeader() },
     body: JSON.stringify({ lat: m.location!.lat, lon: m.location!.lon }), signal: AbortSignal.timeout(8000),
   });
   if (res.status === 503 || res.status === 404) { placesOff = true; return true; } // no place data on this server
@@ -40,7 +41,7 @@ async function addTags(m: Memory): Promise<boolean> {
   const { settings } = getState();
   const { ai } = await understand(fullText(m), settings.appLang, settings.speechLang);
   if (ai.mode !== 'gemini') { // fell back to on-device rules: busy or over quota (try again later), or no key at all
-    tagsOff = await fetch(apiUrl('/api/health')).then((r) => r.json()).then((h) => h.understanding === 'local').catch(() => false);
+    tagsOff = await fetch(apiUrl('/api/health'), { headers: modeHeader() }).then((r) => r.json()).then((h) => h.understanding === 'local').catch(() => false);
     return false;
   }
   const now = getState().memories.find((x) => x.id === m.id);
@@ -50,7 +51,7 @@ async function addTags(m: Memory): Promise<boolean> {
 
 /** Runs one job, then schedules the next. Safe to call on every change: one loop at a time. */
 export async function enrichMemories(): Promise<void> {
-  if (running || Date.now() < nextAt) return; // a change during the gap waits for the timer already set: keeps the pace
+  if (diaryMode() === 'private' || running || Date.now() < nextAt) return; // a change during the gap waits for the timer already set: keeps the pace
   running = true;
   let next = 0;
   try {

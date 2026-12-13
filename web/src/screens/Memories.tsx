@@ -83,7 +83,7 @@ export function Memories() {
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('mem.search')} aria-label={t('mem.search')}
           className="min-w-0 flex-1 border-0 bg-transparent text-[1.0625rem] text-ink outline-none" />
       </label>
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label="Filters">
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1" role="group" aria-label={t('mem.filters')}>
         {filters.map((f) => (
           <button key={f.id} aria-pressed={filter === f.id} onClick={() => (f.id === 'hidden' && !unlocked ? setAskPin(true) : setFilter(f.id))}
             className={`h-11 shrink-0 rounded-full px-4 text-[0.9375rem] font-semibold cursor-pointer ${filter === f.id ? 'bg-ink text-ivory' : 'border-[1.5px] border-line-strong bg-surface text-ink'}`}>{f.label}</button>
@@ -110,9 +110,9 @@ export function Memories() {
     <section className="flex flex-col gap-4" aria-label={t('mem.calendar')}>
       <div className="flex flex-col gap-2.5 rounded-[22px] border border-line bg-surface p-4">
         <div className="flex items-center justify-between">
-          <button aria-label="Previous month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="flex size-11 items-center justify-center rounded-full bg-soft cursor-pointer"><ChevronLeft /></button>
+          <button aria-label={t('mem.prevMonth')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() - 1, 1))} className="flex size-11 items-center justify-center rounded-full bg-soft cursor-pointer"><ChevronLeft /></button>
           <span className="text-lg font-bold">{month.toLocaleDateString(locale, { month: 'long', year: 'numeric' })}</span>
-          <button aria-label="Next month" onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="flex size-11 items-center justify-center rounded-full bg-soft cursor-pointer"><ChevronRight /></button>
+          <button aria-label={t('mem.nextMonth')} onClick={() => setMonth(new Date(month.getFullYear(), month.getMonth() + 1, 1))} className="flex size-11 items-center justify-center rounded-full bg-soft cursor-pointer"><ChevronRight /></button>
         </div>
         <MonthGrid month={month} memories={memories} selected={selectedDay} onSelect={setSelectedDay} locale={locale} />
       </div>

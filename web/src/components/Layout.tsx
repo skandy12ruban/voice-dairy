@@ -23,7 +23,7 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
           <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-on-primary"><Mic size={22} aria-hidden /></span>
           <span className="text-xl font-bold">{t('app.name')}</span>
         </div>
-        <nav aria-label="Main" className="flex flex-col gap-1">
+        <nav aria-label={t('nav.main')} className="flex flex-col gap-1">
           <a href="#/record?auto=1" className="press flex min-h-13 items-center gap-3 rounded-[14px] px-3.5 text-[1.0625rem] font-semibold text-body no-underline hover:bg-soft">
             <Mic aria-hidden />{t('nav.record')}
           </a>
@@ -45,7 +45,7 @@ export function Layout({ tab, children }: { tab: Tab | null; children: ReactNode
       <main key={tab} className="fade-in min-w-0 flex-1 pb-28 lg:pb-10">{children}</main>
 
       {/* Mobile bottom nav */}
-      <nav aria-label="Main" className="fixed inset-x-0 bottom-0 z-30 flex h-[88px] items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
+      <nav aria-label={t('nav.main')} className="fixed inset-x-0 bottom-0 z-30 flex h-[88px] items-center border-t border-line bg-surface px-2 pb-[env(safe-area-inset-bottom)] lg:hidden">
         <NavLink active={tab === 'home'} href="/home" icon={items[0].icon} label={t('nav.home')} />
         <NavLink active={tab === 'memories'} href="/memories" icon={items[1].icon} label={t('nav.memories')} />
         <NavLink active={false} fab href="/record?auto=1" icon={<Mic aria-hidden />} label={t('nav.record')} />

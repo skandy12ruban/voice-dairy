@@ -10,13 +10,19 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
+import diary
 import engines
+import privacy
+import writer
 import places
 
 # No /docs or /openapi.json: nothing about the API's internals is published.
 app = FastAPI(title="Voice Diary API", docs_url=None, redoc_url=None, openapi_url=None)
 # The Android and iOS apps load the page from the device (these origins), not from this server, so calls need CORS.
-app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST"], allow_headers=["Content-Type"])
+app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "Authorization", "X-Diary-Mode"])
+app.add_middleware(privacy.DiaryMode)
+app.include_router(diary.router)
+app.include_router(writer.router)
 
 
 @app.exception_handler(RequestValidationError)
@@ -155,8 +161,8 @@ class PlaceIn(BaseModel):
 def place(body: PlaceIn):
     try:
         return {"name": engines.place_name(body.lat, body.lon, body.lang)}
-    except Exception:
-        engines.log.warning("place lookup failed", exc_info=True)
+    except Exception as e:
+        engines.log.warning("place lookup failed: %s", type(e).__name__)
         raise HTTPException(502, "place lookup failed")
 
 

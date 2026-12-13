@@ -214,7 +214,7 @@ export function Welcome() {
             <Languages size={20} aria-hidden />{t('welcome.chooseLanguage')}
           </button>
         )}
-        <p className="m-0 text-center text-[0.9375rem] text-balance text-muted"><Lock size={15} className="mr-1.5 inline align-[-2px]" aria-hidden />{t('welcome.storageNote')}</p>
+        <p className="m-0 text-center text-[0.9375rem] text-balance text-muted"><Lock size={15} className="mr-1.5 inline align-[-2px]" aria-hidden />{t(settings.privacy === 'standard' ? 'privacy.note.standard' : 'privacy.note.private')}</p>
       </div>
 
       <ProblemSheet open={rec.error === 'denied' || rec.error === 'unsupported' || rec.error === 'failed'}

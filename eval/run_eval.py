@@ -107,7 +107,7 @@ def main():
     cases = json.loads(Path(a.cases).read_text())
     selftest()
     try:
-        with urllib.request.urlopen(a.base + "/api/health", timeout=5) as r:
+        with urllib.request.urlopen(urllib.request.Request(a.base + "/api/health", headers={"X-Diary-Mode": "standard"}), timeout=5) as r:
             health = json.load(r)
     except Exception as e:
         sys.exit(f"App not reachable at {a.base} ({e}). Start it with: docker compose up -d")

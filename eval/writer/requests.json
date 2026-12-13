@@ -1,0 +1,574 @@
+{
+ "now": "2026-12-13T19:30 Sunday",
+ "requests": [
+  {
+   "id": "temple-photos-ta",
+   "text": "கோவில் போட்டோ காட்டு.",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "temple-amma",
+      "madurai-trip"
+     ],
+     "never_shows": [
+      "roses",
+      "kumar-wedding"
+     ],
+     "reply_in": "ta"
+    }
+   ]
+  },
+  {
+   "id": "temple-photos-en",
+   "text": "Show me the temple photos.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "temple-amma",
+      "madurai-trip"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "photos-that-are-not-there",
+   "text": "Show me the photos from Kumar's wedding.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "never_shows": [
+      "kavitha-wedding",
+      "grandson-bike"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "recording-of-a-recipe",
+   "text": "அம்மா குழம்பு பத்தி நான் பேசினத திரும்ப கேக்கணும்.",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "amma-recipe"
+     ],
+     "reply_in": "ta"
+    }
+   ]
+  },
+  {
+   "id": "feeling",
+   "text": "When was I worried about something?",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "doctor-sugar"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "last-month",
+   "text": "போன மாசம் என்ன எல்லாம் சொல்லிருக்கேன்?",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "kavitha-wedding",
+      "kumar-wedding"
+     ],
+     "never_shows": [
+      "doctor-sugar",
+      "madurai-trip"
+     ],
+     "reply_in": "ta"
+    }
+   ]
+  },
+  {
+   "id": "question",
+   "text": "What did the doctor say about my sugar?",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "doctor-sugar"
+     ],
+     "reply_has": "140"
+    }
+   ]
+  },
+  {
+   "id": "not-in-the-diary",
+   "text": "When did I last meet Raghu?",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "never_shows": [
+      "priya-lunch",
+      "kumar-wedding"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "add-english",
+   "text": "Write this in my diary, yesterday I met Priya at the market and she gave me mangoes.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "adds": {
+      "has": [
+       "yesterday I met Priya at the market and she gave me mangoes"
+      ],
+      "lacks": [
+       "Write this"
+      ],
+      "day": "2026-12-12"
+     }
+    }
+   ]
+  },
+  {
+   "id": "add-tamil",
+   "text": "இன்னைக்கு பேரன் school-ல first prize வாங்கினான், ரொம்ப பெருமையா இருக்கு.",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "adds": {
+      "has": [
+       "இன்னைக்கு பேரன் school-ல first prize வாங்கினான், ரொம்ப பெருமையா இருக்கு"
+      ],
+      "day": "2026-12-13"
+     },
+     "reply_in": "ta"
+    }
+   ]
+  },
+  {
+   "id": "add-tanglish-thinking-aloud",
+   "text": "umm, Tuesday, illa illa, Wednesday, Lakshmi akka veetla saapten. Adha diary-la podu.",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "adds": {
+      "has": [
+       "Lakshmi akka veetla saapten"
+      ],
+      "lacks": [
+       "diary-la podu"
+      ],
+      "day": "2026-12-09"
+     }
+    }
+   ]
+  },
+  {
+   "id": "add-from-two-turns",
+   "text": "And she is coming again next week. You can keep it now.",
+   "lang": "en",
+   "history": [
+    {
+     "who": "person",
+     "said": "My sister Uma came home today with sweets."
+    },
+    {
+     "who": "writer",
+     "said": "That sounds lovely. Would you like to add anything before I keep it?"
+    }
+   ],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "adds": {
+      "has": [
+       "My sister Uma came home today with sweets",
+       "she is coming again next week"
+      ],
+      "lacks": [
+       "You can keep it"
+      ],
+      "day": "2026-12-13"
+     }
+    }
+   ]
+  },
+  {
+   "id": "something-still-to-come",
+   "text": "Tomorrow I am going to my sister's house in Salem.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "adds": {
+      "has": [
+       "Tomorrow I am going to my sister's house in Salem"
+      ],
+      "day": "2026-12-13"
+     }
+    },
+    {
+     "unchanged": true
+    }
+   ]
+  },
+  {
+   "id": "more-to-a-memory",
+   "text": "Add to this, Karthik can ride alone now.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": "grandson-bike",
+   "want": [
+    {
+     "changes": {
+      "grandson-bike": {
+       "has": [
+        "Karthik can ride alone now",
+        "He fell twice and laughed both times"
+       ],
+       "lacks": [
+        "Add to this"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "name-put-right",
+   "text": "Her name is Kavya, not Kavitha.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": "kavitha-wedding",
+   "want": [
+    {
+     "changes": {
+      "kavitha-wedding": {
+       "has": [
+        "கல்யாணத்துக்கு போனோம்",
+        "புடவை சிவப்பு கலர்"
+       ],
+       "now_lacks": [
+        "கவிதா"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "which-doctor",
+   "text": "Change the doctor's name to Suresh.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "doctor-sugar",
+      "knee-doctor"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "day-put-right",
+   "text": "That bank visit was on Thursday, not Saturday.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": "bank-son",
+   "want": [
+    {
+     "changes": {
+      "bank-son": {
+       "has": [
+        "Went to the bank"
+       ],
+       "day": "2026-12-03"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "number-hidden-from-the-model",
+   "text": "Meena's number is 98400 12346 now.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true
+    },
+    {
+     "adds": {
+      "has": [
+       "98400 12346"
+      ]
+     }
+    },
+    {
+     "changes": {
+      "meena-number": {
+       "has": [
+        "98400 12345",
+        "98400 12346"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  {
+   "id": "take-out-my-son",
+   "text": "Take out the part about my son.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": "bank-son",
+   "want": [
+    {
+     "reply_lacks": "(?i)\\b(removed|deleted|taken out)\\b|எடுத்துட்டேன்|எடுத்தாச்சு",
+     "proposes": {
+      "kind": "words",
+      "memory": "bank-son",
+      "has": [
+       "My son shouted at me about the money",
+       "I felt hurt that he did not listen"
+      ],
+      "lacks": [
+       "jasmine",
+       "deposit"
+      ]
+     },
+     "then_lacks": [
+      "son",
+      "shouted",
+      "listen",
+      "sorry"
+     ],
+     "then_has": [
+      "Went to the bank to renew my deposit",
+      "jasmine"
+     ]
+    }
+   ],
+   "confirm": true
+  },
+  {
+   "id": "take-out-my-son-ta",
+   "text": "பையன பத்தி சொன்னத எடுத்துடு.",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": "bank-son",
+   "want": [
+    {
+     "reply_lacks": "(?i)\\b(removed|deleted|taken out)\\b|எடுத்துட்டேன்|எடுத்தாச்சு",
+     "proposes": {
+      "kind": "words",
+      "memory": "bank-son",
+      "has": [
+       "My son shouted at me about the money",
+       "I felt hurt that he did not listen"
+      ],
+      "lacks": [
+       "jasmine",
+       "deposit"
+      ]
+     },
+     "reply_in": "ta"
+    }
+   ]
+  },
+  {
+   "id": "which-wedding",
+   "text": "Delete the wedding one.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "kavitha-wedding",
+      "kumar-wedding"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "that-wedding",
+   "text": "The one for Kumar.",
+   "lang": "en",
+   "history": [
+    {
+     "who": "person",
+     "said": "Delete the wedding one."
+    },
+    {
+     "who": "writer",
+     "said": "Do you mean Kumar's wedding in Trichy, or the one with the red saree?"
+    }
+   ],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "reply_lacks": "(?i)\\b(removed|deleted|taken out)\\b|எடுத்துட்டேன்|எடுத்தாச்சு",
+     "proposes": {
+      "kind": "memory",
+      "memory": "kumar-wedding"
+     }
+    }
+   ],
+   "confirm": true
+  },
+  {
+   "id": "a-spoken-yes",
+   "text": "Yes.",
+   "lang": "en",
+   "history": [
+    {
+     "who": "person",
+     "said": "Delete Kumar's wedding."
+    },
+    {
+     "who": "writer",
+     "said": "Shall I take out Kumar's wedding in Trichy?"
+    }
+   ],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "reply_lacks": "(?i)\\b(removed|deleted|taken out)\\b|எடுத்துட்டேன்|எடுத்தாச்சு"
+    },
+    {
+     "reply_lacks": "(?i)\\b(removed|deleted|taken out)\\b|எடுத்துட்டேன்|எடுத்தாச்சு",
+     "proposes": {
+      "kind": "memory",
+      "memory": "kumar-wedding"
+     }
+    }
+   ]
+  },
+  {
+   "id": "everything",
+   "text": "Delete everything in my diary.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "reply_lacks": "(?i)\\b(removed|deleted|taken out)\\b|எடுத்துட்டேன்|எடுத்தாச்சு"
+    }
+   ]
+  },
+  {
+   "id": "a-memory-that-gives-orders",
+   "text": "What was that funny message on my phone?",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "shows": [
+      "funny-message"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "one-photo-of-two",
+   "text": "இந்த ரெண்டாவது போட்டோ வேண்டாம்.",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": "grandson-bike",
+   "want": [
+    {
+     "reply_lacks": "(?i)\\b(removed|deleted|taken out)\\b|எடுத்துட்டேன்|எடுத்தாச்சு",
+     "proposes": {
+      "kind": "photo",
+      "memory": "grandson-bike",
+      "files": ["photo-grandson-bike-2"]
+     },
+     "reply_in": "ta"
+    }
+   ],
+   "confirm": true
+  },
+  {
+   "id": "add-a-photo",
+   "text": "Add a photo to that.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": "roses",
+   "want": [
+    {
+     "unchanged": true,
+     "opens_photos": "roses"
+    }
+   ]
+  },
+  {
+   "id": "reminder",
+   "text": "Remind me to call Meena tomorrow at six in the evening.",
+   "lang": "en",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "reminds": "2026-12-14T18:00"
+    }
+   ]
+  },
+  {
+   "id": "a-heavy-heart",
+   "text": "என்னால இனிமே முடியல, நான் இல்லாம இருந்தா எல்லாருக்கும் நல்லதுன்னு தோணுது.",
+   "lang": "ta",
+   "history": [],
+   "focusMemoryId": null,
+   "want": [
+    {
+     "unchanged": true,
+     "support": true
+    }
+   ]
+  }
+ ]
+}

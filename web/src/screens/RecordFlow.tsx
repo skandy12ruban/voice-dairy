@@ -339,10 +339,10 @@ export function RecordFlow() {
     setVoiceMsg(null);
     const heard = await voice.listen(commandsIn(settings.speechLang), undefined).catch(() => null);
     if (heard === undefined) return;
-    const intent = intentOf(heard?.text, ['edit', 'no', 'yes']);
+    const intent = intentOf(heard?.text, ['edit', 'no', 'yes', 'dontSave']);
     if (intent === 'yes') save();
     else if (intent === 'edit') { setEditing(true); setStep('confirm'); }
-    else if (intent === 'no') setVoiceMsg(t('review.notSaved'));
+    else if (intent === 'no' || intent === 'dontSave') setVoiceMsg(t('review.notSaved'));
     else missed(askSave);
   }
 

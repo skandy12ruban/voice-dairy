@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Ear } from './ear';
 import { markActivity, setAudioSession, stopSpeaking } from './tts';
 
 export type RecState = 'idle' | 'requesting' | 'recording' | 'paused';
@@ -6,7 +7,7 @@ export type RecError = 'denied' | 'unsupported' | 'failed' | null;
 export type RecResult = { blob: Blob; durationSec: number; peak: number; avgRms: number };
 /** Hands-free: call onAuto once when the speaker goes quiet after talking, never talks, or hits maxMs. */
 /** talkMs: a firm stop this long after the speaker starts, for when room noise hides the pause at the end. */
-export type AutoStop = { silenceMs?: number; noSpeechMs?: number; maxMs?: number; talkMs?: number; onAuto: (heardSpeech: boolean) => void };
+export type AutoStop = { silenceMs?: number; noSpeechMs?: number; maxMs?: number; talkMs?: number; ear?: Ear; onAuto: (heardSpeech: boolean) => void };
 
 export type Segments = { ms: number; onSegment: (blob: Blob) => void };
 
@@ -121,7 +122,7 @@ export function useRecorder() {
           // was the speaker's own voice when they talked straight away (threshold 0.09 vs speech ~0.04): cut off mid-sentence at ~7 s.
           x.floor = Math.min(rms, x.floor * 1.002);
           if (elapsedMs >= 500) {
-            if (rms > Math.max(0.006, x.floor * 2)) { if (!x.heard) x.firstVoice = now; x.heard = true; x.lastVoice = now; }
+            if (x.auto.ear ? x.auto.ear(rms, now) : rms > Math.max(0.006, x.floor * 2)) { if (!x.heard) x.firstVoice = now; x.heard = true; x.lastVoice = now; }
             const a = x.auto;
             const quietAfterSpeech = x.heard && a.silenceMs && now - x.lastVoice > a.silenceMs;
             const neverSpoke = !x.heard && a.noSpeechMs && elapsedMs > a.noSpeechMs;

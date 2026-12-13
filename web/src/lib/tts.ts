@@ -6,9 +6,11 @@ import { Capacitor, registerPlugin } from '@capacitor/core';
 import { fromB64 } from './backup';
 import { getState } from './store';
 import { apiUrl } from './api';
+import { diaryMode, modeHeader } from './diaryApi';
 import { langInfo } from './languages';
 
-const DeviceVoice = registerPlugin<{ speak(o: { text: string; lang: string }): Promise<void>; stop(): Promise<void> }>('DeviceVoice');
+const PACE = 1.2;
+const DeviceVoice = registerPlugin<{ speak(o: { text: string; lang: string; onlyOnPhone: boolean; pace: number }): Promise<void>; stop(): Promise<void> }>('DeviceVoice');
 
 // Each Indian language in the app has its own script, so the text itself says which voice to use.
 const SCRIPTS: [RegExp, string][] = [
@@ -23,22 +25,31 @@ export function textLang(text: string, speechLang: string): string {
   return hit === 'hi' && speechLang === 'mr' ? 'mr' : hit;
 }
 
-async function deviceSpeak(text: string, mine: number): Promise<void> {
-  if (mine !== session) return; // stopped, or a newer speak() took over
+async function browserVoices(synth: SpeechSynthesis): Promise<SpeechSynthesisVoice[]> {
+  if (!synth.getVoices().length) await new Promise<void>((resolve) => { synth.addEventListener('voiceschanged', () => resolve(), { once: true }); setTimeout(resolve, 1000); });
+  return synth.getVoices();
+}
+
+async function deviceSpeak(text: string, mine: number): Promise<boolean> {
+  if (mine !== session) return true; // stopped, or a newer speak() took over
+  const onlyOnPhone = diaryMode() === 'private';
   const lang = langInfo(textLang(text, getState().settings.speechLang)).bcp47;
-  if (Capacitor.getPlatform() === 'android') {
-    await DeviceVoice.speak({ text, lang }).catch(() => { /* no voice for this language: stay silent */ });
-    return;
-  }
+  if (Capacitor.getPlatform() === 'android') return DeviceVoice.speak({ text, lang, onlyOnPhone, pace: PACE }).then(() => true, () => false);
   const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-  if (!synth) return;
+  if (!synth) return false;
   // Without a matching voice the browser would read Tamil with an English voice; silence is better.
-  const voices = synth.getVoices();
-  if (voices.length && !voices.some((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang.slice(0, 2)))) return;
+  const voices = onlyOnPhone ? await browserVoices(synth) : synth.getVoices();
+  if (mine !== session) return true;
+  const matching = voices.filter((v) => v.lang.replace('_', '-').toLowerCase().startsWith(lang.slice(0, 2)));
+  const local = matching.find((v) => v.localService);
+  if (onlyOnPhone ? !local : voices.length && !matching.length) return false;
   setAudioSession('playback');
   const u = new SpeechSynthesisUtterance(text);
   u.lang = lang;
+  u.rate = PACE;
+  if (onlyOnPhone) u.voice = local!;
   await new Promise<void>((resolve) => { u.onend = u.onerror = () => resolve(); waiters.push(resolve); synth.speak(u); });
+  return true;
 }
 
 let ctx: AudioContext | null = null;
@@ -87,7 +98,8 @@ export async function speak(text: string): Promise<void> {
   setSpeaking(text);
   // Unreachable server, an error status, or a web page instead of a voice stream (no server configured) all play nothing.
   const played = getState().settings.voice === 'device' ? 0 : await playServer(text, mine).catch(() => 0);
-  if (!played) await deviceSpeak(text, mine);
+  const spoken = !!played || await deviceSpeak(text, mine);
+  if (!spoken && getState().settings.voice === 'device' && diaryMode() === 'private') await playServer(text, mine).catch(() => 0);
   if (mine === session) setSpeaking(null);
 }
 
@@ -96,9 +108,10 @@ async function playServer(text: string, mine: number): Promise<number> {
   const c = audio();
   const ctl = (controller = new AbortController());
   // Venue Wi-Fi stalls: no first sentence within 6 s -> give up, and speak() uses the phone's own voice.
-  const stall = setTimeout(() => ctl.abort(), 6000);
+  // In Private the phone may have no voice it can use, and DhVaani takes about 15 s for a first sentence.
+  const stall = setTimeout(() => ctl.abort(), diaryMode() === 'private' ? 60_000 : 6000);
   const res = await fetch(apiUrl('/api/tts/speak'), {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST', headers: { 'Content-Type': 'application/json', ...modeHeader() },
     body: JSON.stringify({ text }), signal: controller.signal,
   });
   if (!res.ok || !res.body) return 0;
@@ -149,7 +162,7 @@ export type VoiceStatus = 'sarvam' | 'ready' | 'loading' | 'starting' | 'error' 
 
 export async function voiceStatus(): Promise<VoiceStatus> {
   try {
-    const r = await fetch(apiUrl('/api/tts/health'));
+    const r = await fetch(apiUrl('/api/tts/health'), { headers: modeHeader() });
     if (!r.ok) return 'offline';
     const { engine, status } = await r.json();
     return engine === 'sarvam' ? 'sarvam' : status;
@@ -160,10 +173,10 @@ export async function voiceStatus(): Promise<VoiceStatus> {
 
 /** Tell the voice service the user is busy (recording / transcribing) so background work pauses. */
 export function markActivity() {
-  fetch(apiUrl('/api/tts/activity'), { method: 'POST' }).catch(() => {});
+  fetch(apiUrl('/api/tts/activity'), { method: 'POST', headers: modeHeader() }).catch(() => {});
 }
 
 /** Ask the server to pre-generate fixed prompts so they play instantly. */
 export function prewarm(texts: string[]) {
-  fetch(apiUrl('/api/tts/prewarm'), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texts }) }).catch(() => {});
+  fetch(apiUrl('/api/tts/prewarm'), { method: 'POST', headers: { 'Content-Type': 'application/json', ...modeHeader() }, body: JSON.stringify({ texts }) }).catch(() => {});
 }
