@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Voice Diary</string>
-    <string name="title_activity_main">Voice Diary</string>
+    <string name="app_name">Kural</string>
+    <string name="title_activity_main">Kural</string>
     <string name="package_name">com.company.voicediary</string>
     <string name="custom_url_scheme">com.company.voicediary</string>
 </resources>

@@ -17,7 +17,7 @@ import writer
 import places
 
 # No /docs or /openapi.json: nothing about the API's internals is published.
-app = FastAPI(title="Voice Diary API", docs_url=None, redoc_url=None, openapi_url=None)
+app = FastAPI(title="Kural API", docs_url=None, redoc_url=None, openapi_url=None)
 # The Android and iOS apps load the page from the device (these origins), not from this server, so calls need CORS.
 app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST", "PUT", "DELETE"], allow_headers=["Content-Type", "Authorization", "X-Diary-Mode"])
 app.add_middleware(privacy.DiaryMode)
@@ -170,6 +170,17 @@ def place(body: PlaceIn):
 def answer(body: AnswerIn):
     return call_gemini("answer", engines.answer_gemini, body.question, [m.model_dump() for m in body.memories], body.replyLang, body.today,
                        [e.model_dump() for e in body.earlier])
+
+
+class IdeasIn(BaseModel):
+    memories: list[MemoryBrief] = Field(min_length=1, max_length=20)
+    replyLang: str = Field(default="en", pattern=r"^[a-z]{2}$")  # the app's language: the questions show on Home
+    today: str = Field(max_length=40)
+
+
+@app.post("/api/ideas")
+def ideas(body: IdeasIn):
+    return call_gemini("ideas", engines.ideas_gemini, [m.model_dump() for m in body.memories], body.replyLang, body.today)
 
 
 class PlaceNamesIn(BaseModel):

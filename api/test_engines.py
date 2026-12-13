@@ -355,6 +355,28 @@ def test_english_fix_skipped_without_key_or_for_english(monkeypatch):
     assert engines.english_in_latin(e) is e
 
 
+def test_ideas_from_recent_entries(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema: seen.update(user=user)
+                        or {"questions": ["  How is Karthik doing?  ", "", "x" * 300, "fourth?", "fifth?"]})
+    out = engines.ideas_gemini([{"id": "m1", "date": "2026-11-28", "title": "Karthik|came", "text": "Grandson\nvisited"}], "en", "2026-11-30")
+    assert out["questions"] == ["How is Karthik doing?", "x" * 160, "fourth?"]
+    assert seen["user"].splitlines()[-1] == "2 days ago (Saturday)|Karthik came|Grandson visited"
+
+
+def test_ideas_never_send_a_memory_about_wanting_to_die(monkeypatch):
+    sent = []
+    monkeypatch.setattr(engines, "gemini_json", lambda system, user, *a, **k: sent.append(user) or {"questions": ["How is Karthik?"]})
+    crisis = {"id": "m2", "date": "2026-11-29", "title": "Bad night", "text": "I want to die"}
+    assert engines.ideas_gemini([crisis], "en", "2026-11-30") == {"questions": []} and sent == []
+    engines.ideas_gemini([crisis, {"id": "m1", "date": "2026-11-28", "title": "Karthik came", "text": "Grandson visited"}], "en", "2026-11-30")
+    assert len(sent) == 1 and "want to die" not in sent[0] and "Grandson" in sent[0]
+
+
+def test_ideas_route_needs_a_memory():
+    assert client.post("/api/ideas", json={"memories": [], "today": "2026-11-30"}).status_code == 422
+
+
 def test_answer_table_keeps_rows_on_one_line(monkeypatch):
     seen = {}
     monkeypatch.setattr(engines, "gemini_json", lambda system, user, schema: seen.update(user=user) or {"answer": "ok", "memoryIds": []})

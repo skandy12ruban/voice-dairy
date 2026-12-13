@@ -43,7 +43,7 @@ SARVAM_VOICE = {"model": "bulbul:v3", "speaker": "kavitha", "pace": PACE, "speec
 SARVAM_TIMEOUT_S = 4
 SCRIPT_LANGS = [("\u0B80-\u0BFF", "ta"), ("\u0C00-\u0C7F", "te"), ("\u0C80-\u0CFF", "kn"), ("\u0D00-\u0D7F", "ml"), ("\u0980-\u09FF", "bn"), ("\u0900-\u097F", "hi")]
 
-app = FastAPI(title="Voice Diary TTS")
+app = FastAPI(title="Kural TTS")
 # The Android and iOS apps load the page from the device (these origins), not from this server, so calls need CORS.
 app.add_middleware(CORSMiddleware, allow_origins=["https://localhost", "capacitor://localhost"], allow_methods=["GET", "POST"], allow_headers=["Content-Type", "X-Diary-Mode"])
 app.add_middleware(privacy.DiaryMode)

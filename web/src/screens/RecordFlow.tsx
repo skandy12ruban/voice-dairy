@@ -68,6 +68,9 @@ export function RecordFlow() {
   const [fuText, setFuText] = useState('');
   const [fuAudioId, setFuAudioId] = useState<string | undefined>();
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [fullText, setFullText] = useState(false);
+  const [clipped, setClipped] = useState(false);
+  const textBox = useRef<HTMLParagraphElement>(null);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const liveRef = useRef<Live | null>(null);
   // What the phone/browser recognizer heard for the latest recording; used when the speech server can't be reached.
@@ -430,6 +433,11 @@ export function RecordFlow() {
     return () => { root.removeProperty('--status-bg'); };
   }, [step]);
 
+  useEffect(() => {
+    const el = textBox.current;
+    if (el && !fullText) setClipped(el.scrollHeight > el.clientHeight + 1);
+  }, [text, words, step, editing, fullText]);
+
   const sideDiary = settings.diaryStyle && step === 'record';
   // Keep the newest words in view as they arrive (the live text sits in a fixed-height, scrolling area).
   useEffect(() => {
@@ -540,12 +548,20 @@ export function RecordFlow() {
                 <p className="m-0 text-sm text-muted">{t('confirm.wisprTip')}</p>
               </>
             ) : (
-              <p className="m-0 text-[1.375rem] leading-relaxed font-medium">
-                {words.length ? words.map((w, i) => w.p < UNSURE_P ? (
-                  <button key={i} onClick={() => { setFixIdx(i); setFixValue(w.w); }}
-                    className="mx-0.5 rounded-md bg-mark px-1 font-semibold text-mark-ink underline decoration-wavy decoration-[#C99400] underline-offset-[5px] cursor-pointer">{w.w}</button>
-                ) : <span key={i}>{w.w} </span>) : text}
-              </p>
+              <>
+                <p ref={textBox} className={`m-0 text-[1.375rem] leading-relaxed font-medium ${fullText ? '' : 'line-clamp-6'}`}>
+                  {words.length ? words.map((w, i) => w.p < UNSURE_P ? (
+                    <button key={i} onClick={() => { setFixIdx(i); setFixValue(w.w); }}
+                      className="mx-0.5 rounded-md bg-mark px-1 font-semibold text-mark-ink underline decoration-wavy decoration-[#C99400] underline-offset-[5px] cursor-pointer">{w.w}</button>
+                  ) : <span key={i}>{w.w} </span>) : text}
+                </p>
+                {(clipped || fullText) && (
+                  <button onClick={() => setFullText((f) => !f)} aria-expanded={fullText}
+                    className="flex min-h-11 items-center self-start text-base font-semibold text-primary underline cursor-pointer">
+                    {t(fullText ? 'c.showLess' : 'c.showMore')}
+                  </button>
+                )}
+              </>
             )}
             {audio && <div className="border-t border-line pt-3.5"><AudioPlayer blob={audio.blob} compact /></div>}
           </Card>

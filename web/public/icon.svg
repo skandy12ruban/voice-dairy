@@ -1,1 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#4B3F8F"/><g fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" transform="translate(112 104) scale(12)"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <title>Kural</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7046F7"/>
+      <stop offset="1" stop-color="#4A23C4"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <g transform="translate(-10 -19)">
+    <path fill="#F5A524" d="M326 380H354V440L340 426L326 440Z"/>
+    <path fill="#C9B8FF" d="M186 124H366A26 26 0 0 1 392 150V388A26 26 0 0 1 366 414H186Z"/>
+    <path fill="#FFFFFF" d="M168 110H352A28 28 0 0 1 380 138V374A28 28 0 0 1 352 402H168A28 28 0 0 1 140 374V138A28 28 0 0 1 168 110Z"/>
+    <path fill="#DCD0FF" d="M168 110H196V402H168A28 28 0 0 1 140 374V138A28 28 0 0 1 168 110Z"/>
+    <path fill="none" stroke="#5B2EE5" stroke-width="16" stroke-linecap="round" d="M240 241V271M264 221V291M288 201V311M312 221V291M336 241V271"/>
+  </g>
+</svg>

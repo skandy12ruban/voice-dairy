@@ -2,7 +2,7 @@
   "name": "offline-whisper",
   "version": "0.1.0",
   "private": true,
-  "description": "On-device Whisper (whisper.cpp) for Voice Diary: transcribes when the speech server can't be reached",
+  "description": "On-device Whisper (whisper.cpp) for Kural: transcribes when the speech server can't be reached",
   "files": ["Package.swift", "ios/Sources"],
   "capacitor": {
     "ios": { "src": "ios" }

@@ -50,7 +50,7 @@ export function WriterDoor({ onOpen }: { onOpen?: () => void }) {
           <span className={`text-lg font-bold ${off ? 'text-muted' : ''}`}>{t('writer.open')}</span>
           {!off && <span id="writer-door-note" className="text-base text-muted">{t('writer.openHint')}</span>}
         </span>
-        {!off && <ChevronRight className="hidden shrink-0 text-muted @min-[18rem]:block" size={20} aria-hidden />}
+        {!off && <ChevronRight className="nudge hidden shrink-0 text-muted @min-[18rem]:block" size={20} aria-hidden />}
       </button>
       {off && (
         <p className="m-0 flex flex-col items-start px-1 text-base text-body">

@@ -5,7 +5,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
 	<key>CFBundleDisplayName</key>
-        <string>Voice Diary</string>
+        <string>Kural</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -54,14 +54,14 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Voice Diary connects to its speech server on your Wi-Fi to understand your voice.</string>
+	<string>Kural connects to its speech server on your Wi-Fi to understand your voice.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Voice Diary records your voice to save your memories.</string>
+	<string>Kural records your voice to save your memories.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>Voice Diary can note where a memory happened.</string>
+	<string>Kural can note where a memory happened.</string>
 	<key>NSFaceIDUsageDescription</key>
-	<string>Voice Diary uses Face ID to unlock your diary.</string>
+	<string>Kural uses Face ID to unlock your diary.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Voice Diary can add a photo to a memory.</string>
+	<string>Kural can add a photo to a memory.</string>
 </dict>
 </plist>

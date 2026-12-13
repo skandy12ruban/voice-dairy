@@ -171,7 +171,7 @@ def main():
 
     langs = sorted({c["lang"] for c in clips})
     synthetic = any(not c.get("file") for c in cases["clips"])
-    lines = [f"# Voice Diary eval — {time.strftime('%Y-%m-%d %H:%M')}", "",
+    lines = [f"# Kural eval — {time.strftime('%Y-%m-%d %H:%M')}", "",
              f"Engine: {a.engine or health.get('engine')} speech, {health.get('understanding')} understanding · {len(clips)} clips"
              + (" (synthetic macOS voices: accuracy is optimistic; add real recordings)" if synthetic else ""), "",
              "## Transcription", "", "| Language | Clips | Word error rate | Character error rate | Language detected right | Failed |", "| --- | --- | --- | --- | --- | --- |"]
@@ -186,7 +186,7 @@ def main():
               f"{count('english')} mostly in English instead of the speaker's language.", "",
               f"Category right: {sum(x['categoryOk'] is True for x in analyses)}/{sum(x['categoryOk'] is not None for x in analyses)}. "
               f"People or places not in the words: {sum(len(x['invented']) for x in analyses)}"
-              + (f" ({'; '.join(f'{x['id']}: ' + ', '.join(x['invented']) for x in analyses if x['invented'])})" if any(x['invented'] for x in analyses) else "") + ".", "",
+              + (f" ({'; '.join(x['id'] + ': ' + ', '.join(x['invented']) for x in analyses if x['invented'])})" if any(x['invented'] for x in analyses) else "") + ".", "",
               *[f"- ❌ {x['id']}: category {x['category']}" for x in analyses if x['categoryOk'] is False], "",
               "## Ask Your Past (grounding)", "",
               f"{sum(x['ok'] for x in asks)}/{len(asks)} correct: cites a memory when one answers it, cites none when none does, in the right script.", ""]

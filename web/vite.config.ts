@@ -11,8 +11,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['icon.svg'],
       manifest: {
-        name: 'Voice Diary',
-        short_name: 'Voice Diary',
+        name: 'Kural',
+        short_name: 'Kural',
         description: 'Preserve your special moments simply by speaking.',
         theme_color: '#5B2EE5',
         background_color: '#F7F4FF',
