@@ -203,11 +203,11 @@ export function Welcome() {
         {phase === 'detected' && (
           <>
             <Button variant="primary" size="lg" onClick={done}><Check aria-hidden />{both('c.yes')}</Button>
-            <div className="flex items-center gap-3">
+            <div className="mt-6 flex flex-col items-center gap-4">
               <RecordButton size={72} onClick={tryAgain} label={translate('en', 'welcome.tryAgain')} />
-              <button onClick={tryAgain} className="flex flex-1 flex-col items-start text-left text-lg font-semibold text-ink cursor-pointer">{both('welcome.tryAgain')}</button>
+              <button onClick={tryAgain} className="flex flex-col items-center text-center text-lg font-semibold text-ink cursor-pointer">{both('welcome.tryAgain')}</button>
             </div>
-            <button onClick={() => { stopSpeaking(); rec.cancel(); setPhase('picking'); }} className="flex min-h-12 items-center justify-center gap-2 text-base font-semibold text-primary underline cursor-pointer">
+            <button onClick={() => { stopSpeaking(); rec.cancel(); setPhase('picking'); }} className="mt-2 flex min-h-12 items-center justify-center gap-2 text-base font-semibold text-primary underline cursor-pointer">
               <Languages size={20} aria-hidden /><span>{both('welcome.chooseLanguage')}</span>
             </button>
           </>
